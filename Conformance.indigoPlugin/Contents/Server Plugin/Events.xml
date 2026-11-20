@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<!-- Probe events (0.1.6). Conformance never fires them on
+     its own: they exist so that a trigger can belong to this plugin, which is the only way
+     Indigo will call triggerStartProcessing / triggerStopProcessing /
+     didTriggerProcessingPropertyChange here, for the edit probes to record. -->
+<Events>
+    <Event id="probeEvent">
+        <Name>Probe Event</Name>
+        <ConfigUI>
+            <Field id="note" type="textfield" defaultValue="">
+                <Label>Note:</Label>
+            </Field>
+        </ConfigUI>
+    </Event>
+    <Event id="probeEvent2">
+        <Name>Probe Event 2</Name>
+        <ConfigUI>
+            <Field id="note" type="textfield" defaultValue="">
+                <Label>Note:</Label>
+            </Field>
+        </ConfigUI>
+    </Event>
+</Events>

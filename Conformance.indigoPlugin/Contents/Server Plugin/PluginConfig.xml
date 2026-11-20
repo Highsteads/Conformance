@@ -1,0 +1,104 @@
+<?xml version="1.0"?>
+<!-- The settings (0.2.0) sit after the four fields Indigo's prefs-dialog callback order was
+     first recorded with, and before the U1/U2 fields. None of them has a callback or a
+     dynamic list, so that order still holds. Everything else here is a dialog test: it only
+     records what the dialog hands back. -->
+<PluginConfig>
+    <Field id="intro" type="label">
+        <Label>Note, Flag, Choice and the buttons are a dialog test: they do nothing but record what the dialog hands back. The settings are under Settings below.</Label>
+    </Field>
+    <Field id="note" type="textfield" defaultValue="">
+        <Label>Note:</Label>
+    </Field>
+    <Field id="flag" type="checkbox" defaultValue="false">
+        <Label>Flag:</Label>
+    </Field>
+    <Field id="choice" type="menu" defaultValue="none">
+        <Label>Choice:</Label>
+        <List class="self" method="dynamicList" dynamicReload="true"/>
+        <CallbackMethod>choiceChanged</CallbackMethod>
+    </Field>
+    <Field id="press" type="button">
+        <Label>Button:</Label>
+        <Title>Press me</Title>
+        <CallbackMethod>buttonPressed</CallbackMethod>
+    </Field>
+    <Field id="sepSettings" type="separator"/>
+    <Field id="settingsIntro" type="label" fontColor="darkgray">
+        <Label>Settings</Label>
+    </Field>
+    <Field id="recordHouse" type="checkbox" defaultValue="false">
+        <Label>Record:</Label>
+        <Description>Keep a copy of every object and every event log line</Description>
+    </Field>
+    <Field id="recordHelp" type="label" fontSize="small" fontColor="darkgray">
+        <Label>Off unless ticked. Recordings go to Library/Application Support/Conformance in your home folder, or to the folder an install that recorded before 0.2.0 already used, one file a day, readable by you only. They copy your whole house, other plugins' settings included.</Label>
+    </Field>
+    <Field id="maskRecords" type="checkbox" defaultValue="true">
+        <Label>Mask credentials:</Label>
+        <Description>Mask likely passwords, codes and lock lines</Description>
+    </Field>
+    <Field id="maskHelp" type="label" fontSize="small" fontColor="darkgray">
+        <Label>Ticked to start with. While it is, settings, states and variables whose names look like a password, key, token, PIN or code, event log lines whose source has the word Lock in it, and runs of bytes in Z-Wave's lines that could hold a door code, are masked before a recording is written.</Label>
+    </Field>
+    <Field id="retentionDays" type="textfield" defaultValue="30">
+        <Label>Keep recordings for (days):</Label>
+    </Field>
+    <Field id="retentionHelp" type="label" fontSize="small" fontColor="darkgray">
+        <Label>Older day files are deleted. 0 keeps every day.</Label>
+    </Field>
+    <Field id="captureDir" type="textfield" defaultValue="">
+        <Label>Capture tools folder:</Label>
+    </Field>
+    <Field id="captureHelp" type="label" fontSize="small" fontColor="darkgray">
+        <Label>Optional. A folder holding the capture tools (capture/http_probes.py and the rest), which the HTTP, message, edit and automation probes run. Leave blank if you do not have them: those probes then say what they need.</Label>
+    </Field>
+    <!-- 0.1.6: U1 and U2, two questions about what a dialog does. Nothing below changes the
+         fields above, and none of it is a dynamic list, so the A1/A2 callback order holds. -->
+    <Field id="sepU" type="separator"/>
+    <Field id="u1Intro" type="label">
+        <Label>U1 - a static menu whose first option has the value "" and whose default is "". Open the list: is None in it? Which item shows when the dialog opens? Then press Record values.</Label>
+    </Field>
+    <Field id="u1Menu" type="menu" defaultValue="">
+        <Label>Static menu:</Label>
+        <List>
+            <Option value="">None</Option>
+            <Option value="alpha">Alpha</Option>
+            <Option value="beta">Beta</Option>
+        </List>
+        <CallbackMethod>choiceChanged</CallbackMethod>
+    </Field>
+    <Field id="u2Intro" type="label">
+        <Label>U2 - tick and untick the box, then set the menu to 0, 5 and 10 in turn. Each time, note which of the lines A, B, C and D can be seen.</Label>
+    </Field>
+    <Field id="u2Flag" type="checkbox" defaultValue="false">
+        <Label>Binding box:</Label>
+        <CallbackMethod>choiceChanged</CallbackMethod>
+    </Field>
+    <Field id="u2ShowTrue" type="textfield" defaultValue="" visibleBindingId="u2Flag" visibleBindingValue="true" alwaysUseInDialogHeightCalc="true">
+        <Label>A (true):</Label>
+    </Field>
+    <Field id="u2ShowNotTrue" type="textfield" defaultValue="" visibleBindingId="u2Flag" visibleBindingValue="!true" alwaysUseInDialogHeightCalc="true">
+        <Label>B (!true):</Label>
+    </Field>
+    <Field id="u2Menu" type="menu" defaultValue="0">
+        <Label>Binding menu:</Label>
+        <List>
+            <Option value="0">0</Option>
+            <Option value="5">5</Option>
+            <Option value="10">10</Option>
+        </List>
+        <CallbackMethod>choiceChanged</CallbackMethod>
+    </Field>
+    <Field id="u2ShowZero" type="textfield" defaultValue="" visibleBindingId="u2Menu" visibleBindingValue="0" alwaysUseInDialogHeightCalc="true">
+        <Label>C (0):</Label>
+    </Field>
+    <Field id="u2ShowNotZero" type="textfield" defaultValue="" visibleBindingId="u2Menu" visibleBindingValue="!0" alwaysUseInDialogHeightCalc="true">
+        <Label>D (!0):</Label>
+    </Field>
+    <Field id="record" type="button">
+        <Label>Record:</Label>
+        <Title>Record values</Title>
+        <CallbackMethod>recordValues</CallbackMethod>
+    </Field>
+</PluginConfig>

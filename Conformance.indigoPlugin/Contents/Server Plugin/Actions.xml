@@ -1,0 +1,77 @@
+<?xml version="1.0"?>
+<Actions>
+    <Action id="runProbes" uiPath="hidden">
+        <Name>Run Probes</Name>
+        <CallbackMethod>runProbesAction</CallbackMethod>
+    </Action>
+    <Action id="runHttpProbes" uiPath="hidden">
+        <Name>Run HTTP Probes</Name>
+        <CallbackMethod>runHttpProbesAction</CallbackMethod>
+    </Action>
+    <Action id="echo" uiPath="hidden">
+        <Name>Echo</Name>
+        <CallbackMethod>echoAction</CallbackMethod>
+    </Action>
+    <Action id="runMessageProbes" uiPath="hidden">
+        <Name>Run Message Probes</Name>
+        <CallbackMethod>runMessageProbesAction</CallbackMethod>
+    </Action>
+    <Action id="probeStatus" uiPath="hidden">
+        <Name>Probe Status</Name>
+        <CallbackMethod>probeStatusAction</CallbackMethod>
+    </Action>
+    <Action id="runEditProbes" uiPath="hidden">
+        <Name>Run Edit Probes</Name>
+        <CallbackMethod>runEditProbesAction</CallbackMethod>
+    </Action>
+    <Action id="cleanupEditProbes" uiPath="hidden">
+        <Name>Remove Edit Probe Leftovers</Name>
+        <CallbackMethod>cleanupEditProbesAction</CallbackMethod>
+    </Action>
+    <!-- 0.1.7, probe C5: the automation probes, and the action plugin.executeAction is
+         sent to over the HTTP API (it returns a dict and takes event_data). -->
+    <Action id="runAutomationProbes" uiPath="hidden">
+        <Name>Run Automation Probes</Name>
+        <CallbackMethod>runAutomationProbesAction</CallbackMethod>
+    </Action>
+    <Action id="automationEcho" uiPath="hidden">
+        <Name>Automation Echo</Name>
+        <CallbackMethod>automationEchoAction</CallbackMethod>
+    </Action>
+    <!-- 0.1.9, probe C21: the five menu items as actions, NOT hidden, so a person can
+         put them in an action group. 0.2.0: C21 1 takes the devices as settings, the same
+         fields as the menu item's dialog; the others take none. -->
+    <Action id="c21Start">
+        <Name>C21 1: start watching</Name>
+        <CallbackMethod>c21StartAction</CallbackMethod>
+        <ConfigUI>
+            <Field id="c21Intro" type="label">
+                <Label>C21 sends Z-Wave commands only to the devices chosen here, checked again at every step, and in step 2 two commands to the controller that end modes that are not running. Choose a mains-powered Z-Wave dimmer or relay for the Basic Gets, the configuration read and write, ping and beep. The write in step 2, while Z-Wave is off, sends the value Indigo stores without checking it against the device. A plug with an energy meter is optional: its total is reset only when Indigo and the plug's own meter both read 0 kWh. Locks, nodes using S0 security and battery devices are never offered.</Label>
+            </Field>
+            <Field id="c21Sender" type="menu">
+                <Label>Dimmer or relay:</Label>
+                <List class="self" method="c21SenderList"/>
+            </Field>
+            <Field id="c21Plug" type="menu" defaultValue="none">
+                <Label>Plug for the meter reset:</Label>
+                <List class="self" method="c21PlugList"/>
+            </Field>
+        </ConfigUI>
+    </Action>
+    <Action id="c21Disabled">
+        <Name>C21 2: senders while disabled</Name>
+        <CallbackMethod>c21DisabledAction</CallbackMethod>
+    </Action>
+    <Action id="c21Enabled">
+        <Name>C21 3: sends while enabled</Name>
+        <CallbackMethod>c21EnabledAction</CallbackMethod>
+    </Action>
+    <Action id="c21Restart">
+        <Name>C21 4: before a restart</Name>
+        <CallbackMethod>c21RestartAction</CallbackMethod>
+    </Action>
+    <Action id="c21Finish">
+        <Name>C21 5: finish and write the report</Name>
+        <CallbackMethod>c21FinishAction</CallbackMethod>
+    </Action>
+</Actions>

@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<MenuItems>
+    <MenuItem id="runProbes">
+        <Name>Run Probes</Name>
+        <CallbackMethod>runProbesMenu</CallbackMethod>
+    </MenuItem>
+    <MenuItem id="makeDialogDevice">
+        <Name>Create Dialog Test Device</Name>
+        <CallbackMethod>makeDialogDevice</CallbackMethod>
+    </MenuItem>
+    <MenuItem id="removeDialogDevice">
+        <Name>Remove Dialog Test Device</Name>
+        <CallbackMethod>removeDialogDevice</CallbackMethod>
+    </MenuItem>
+    <MenuItem id="sep_edit" isSeparator="true"/>
+    <MenuItem id="runEditProbes">
+        <Name>Run Edit Probes</Name>
+        <CallbackMethod>runEditProbesMenu</CallbackMethod>
+    </MenuItem>
+    <MenuItem id="makeEditFixtures">
+        <Name>Create Edit Probe Fixtures</Name>
+        <CallbackMethod>makeEditFixturesMenu</CallbackMethod>
+    </MenuItem>
+    <MenuItem id="cleanupEditProbes">
+        <Name>Remove Edit Probe Leftovers</Name>
+        <CallbackMethod>cleanupEditProbesMenu</CallbackMethod>
+    </MenuItem>
+    <MenuItem id="cleanupEditFixtures">
+        <Name>Remove Edit Probe Leftovers and Fixtures</Name>
+        <CallbackMethod>cleanupEditFixturesMenu</CallbackMethod>
+    </MenuItem>
+    <MenuItem id="sep_automation" isSeparator="true"/>
+    <MenuItem id="runAutomationProbes">
+        <Name>Run Automation Probes</Name>
+        <CallbackMethod>runAutomationProbesMenu</CallbackMethod>
+    </MenuItem>
+    <MenuItem id="sep_zwave" isSeparator="true"/>
+    <MenuItem id="markZWaveStickSession">
+        <Name>Mark Z-Wave Stick Session</Name>
+        <CallbackMethod>markZWaveStickSessionMenu</CallbackMethod>
+    </MenuItem>
+    <!-- 0.1.9, probe C21: run in order around a Z-Wave controller backup (the guide's Probe
+         C21 page).
+         0.2.0: C21 1 opens a dialog where the devices C21 may touch are chosen; nothing is
+         chosen for anyone. -->
+    <MenuItem id="sep_c21" isSeparator="true"/>
+    <MenuItem id="c21Start">
+        <Name>C21 1: start watching</Name>
+        <CallbackMethod>c21StartMenu</CallbackMethod>
+        <ButtonTitle>Start Watching</ButtonTitle>
+        <ConfigUI>
+            <Field id="c21Intro" type="label">
+                <Label>C21 sends Z-Wave commands only to the devices chosen here, checked again at every step, and in step 2 two commands to the controller that end modes that are not running. Choose a mains-powered Z-Wave dimmer or relay for the Basic Gets, the configuration read and write, ping and beep. The write in step 2, while Z-Wave is off, sends the value Indigo stores without checking it against the device. A plug with an energy meter is optional: its total is reset only when Indigo and the plug's own meter both read 0 kWh. Locks, nodes using S0 security and battery devices are never offered.</Label>
+            </Field>
+            <Field id="c21Sender" type="menu">
+                <Label>Dimmer or relay:</Label>
+                <List class="self" method="c21SenderList"/>
+            </Field>
+            <Field id="c21Plug" type="menu" defaultValue="none">
+                <Label>Plug for the meter reset:</Label>
+                <List class="self" method="c21PlugList"/>
+            </Field>
+        </ConfigUI>
+    </MenuItem>
+    <MenuItem id="c21Disabled">
+        <Name>C21 2: senders while disabled</Name>
+        <CallbackMethod>c21DisabledMenu</CallbackMethod>
+    </MenuItem>
+    <MenuItem id="c21Enabled">
+        <Name>C21 3: sends while enabled</Name>
+        <CallbackMethod>c21EnabledMenu</CallbackMethod>
+    </MenuItem>
+    <MenuItem id="c21Restart">
+        <Name>C21 4: before a restart</Name>
+        <CallbackMethod>c21RestartMenu</CallbackMethod>
+    </MenuItem>
+    <MenuItem id="c21Finish">
+        <Name>C21 5: finish and write the report</Name>
+        <CallbackMethod>c21FinishMenu</CallbackMethod>
+    </MenuItem>
+    <MenuItem id="sep_info" isSeparator="true"/>
+    <MenuItem id="showPluginInfo">
+        <Name>Show Plugin Info</Name>
+        <CallbackMethod>showPluginInfo</CallbackMethod>
+    </MenuItem>
+</MenuItems>

@@ -1,0 +1,198 @@
+<?xml version="1.0"?>
+<!-- Probe devices. Created and deleted by the probe runner only, except probeNewDialog,
+     which a person creates once in the client for U1 (the guide's Settings page). -->
+<Devices>
+    <Device type="relay" id="probeRelay" allowUserCreation="false">
+        <Name>Probe Relay</Name>
+        <ConfigUI>
+            <Field id="note" type="textfield" defaultValue="">
+                <Label>Note:</Label>
+            </Field>
+        </ConfigUI>
+    </Device>
+    <Device type="dimmer" id="probeDimmer" allowUserCreation="false">
+        <Name>Probe Dimmer</Name>
+        <ConfigUI>
+            <Field id="note" type="textfield" defaultValue="">
+                <Label>Note:</Label>
+            </Field>
+        </ConfigUI>
+    </Device>
+    <Device type="sensor" id="probeSensor" allowUserCreation="false">
+        <Name>Probe Sensor</Name>
+        <ConfigUI>
+            <Field id="note" type="textfield" defaultValue="">
+                <Label>Note:</Label>
+            </Field>
+        </ConfigUI>
+    </Device>
+    <Device type="thermostat" id="probeThermostat" allowUserCreation="false">
+        <Name>Probe Thermostat</Name>
+        <ConfigUI>
+            <Field id="note" type="textfield" defaultValue="">
+                <Label>Note:</Label>
+            </Field>
+        </ConfigUI>
+    </Device>
+    <Device type="custom" id="probeCustom" allowUserCreation="false">
+        <Name>Probe Custom</Name>
+        <ConfigUI>
+            <Field id="note" type="textfield" defaultValue="">
+                <Label>Note:</Label>
+            </Field>
+            <Field id="flag" type="checkbox" defaultValue="false">
+                <Label>Flag:</Label>
+            </Field>
+            <Field id="choice" type="menu" defaultValue="none">
+                <Label>Choice:</Label>
+                <List class="self" method="dynamicList" dynamicReload="true"/>
+                <CallbackMethod>choiceChanged</CallbackMethod>
+            </Field>
+            <Field id="press" type="button">
+                <Label>Button:</Label>
+                <Title>Press me</Title>
+                <CallbackMethod>buttonPressed</CallbackMethod>
+            </Field>
+            <!-- 0.1.6: U1 and U2, two questions about what a dialog does. Nothing below changes the
+                 fields above, and none of it is a dynamic list, so the A1/A2 callback order holds. -->
+            <Field id="sepU" type="separator"/>
+            <Field id="u1Intro" type="label">
+                <Label>U1 - a static menu whose first option has the value "" and whose default is "". Open the list: is None in it? Which item shows when the dialog opens? Then press Record values.</Label>
+            </Field>
+            <Field id="u1Menu" type="menu" defaultValue="">
+                <Label>Static menu:</Label>
+                <List>
+                    <Option value="">None</Option>
+                    <Option value="alpha">Alpha</Option>
+                    <Option value="beta">Beta</Option>
+                </List>
+                <CallbackMethod>choiceChanged</CallbackMethod>
+            </Field>
+            <Field id="u2Intro" type="label">
+                <Label>U2 - tick and untick the box, then set the menu to 0, 5 and 10 in turn. Each time, note which of the lines A, B, C and D can be seen.</Label>
+            </Field>
+            <Field id="u2Flag" type="checkbox" defaultValue="false">
+                <Label>Binding box:</Label>
+                <CallbackMethod>choiceChanged</CallbackMethod>
+            </Field>
+            <Field id="u2ShowTrue" type="textfield" defaultValue="" visibleBindingId="u2Flag" visibleBindingValue="true" alwaysUseInDialogHeightCalc="true">
+                <Label>A (true):</Label>
+            </Field>
+            <Field id="u2ShowNotTrue" type="textfield" defaultValue="" visibleBindingId="u2Flag" visibleBindingValue="!true" alwaysUseInDialogHeightCalc="true">
+                <Label>B (!true):</Label>
+            </Field>
+            <Field id="u2Menu" type="menu" defaultValue="0">
+                <Label>Binding menu:</Label>
+                <List>
+                    <Option value="0">0</Option>
+                    <Option value="5">5</Option>
+                    <Option value="10">10</Option>
+                </List>
+                <CallbackMethod>choiceChanged</CallbackMethod>
+            </Field>
+            <Field id="u2ShowZero" type="textfield" defaultValue="" visibleBindingId="u2Menu" visibleBindingValue="0" alwaysUseInDialogHeightCalc="true">
+                <Label>C (0):</Label>
+            </Field>
+            <Field id="u2ShowNotZero" type="textfield" defaultValue="" visibleBindingId="u2Menu" visibleBindingValue="!0" alwaysUseInDialogHeightCalc="true">
+                <Label>D (!0):</Label>
+            </Field>
+            <Field id="record" type="button">
+                <Label>Record:</Label>
+                <Title>Record values</Title>
+                <CallbackMethod>recordValues</CallbackMethod>
+            </Field>
+        </ConfigUI>
+        <States>
+            <State id="sInt">
+                <ValueType>Integer</ValueType>
+                <TriggerLabel>Integer</TriggerLabel>
+                <ControlPageLabel>Integer</ControlPageLabel>
+            </State>
+            <State id="sNum">
+                <ValueType>Number</ValueType>
+                <TriggerLabel>Number</TriggerLabel>
+                <ControlPageLabel>Number</ControlPageLabel>
+            </State>
+            <State id="sReal">
+                <ValueType>Real</ValueType>
+                <TriggerLabel>Real</TriggerLabel>
+                <ControlPageLabel>Real</ControlPageLabel>
+            </State>
+            <State id="sStr">
+                <ValueType>String</ValueType>
+                <TriggerLabel>String</TriggerLabel>
+                <ControlPageLabel>String</ControlPageLabel>
+            </State>
+            <State id="sBoolTF">
+                <ValueType boolType="TrueFalse">Boolean</ValueType>
+                <TriggerLabel>Bool TrueFalse</TriggerLabel>
+                <ControlPageLabel>Bool TrueFalse</ControlPageLabel>
+            </State>
+            <State id="sBoolOO">
+                <ValueType boolType="OnOff">Boolean</ValueType>
+                <TriggerLabel>Bool OnOff</TriggerLabel>
+                <ControlPageLabel>Bool OnOff</ControlPageLabel>
+            </State>
+            <State id="sBoolYN">
+                <ValueType boolType="YesNo">Boolean</ValueType>
+                <TriggerLabel>Bool YesNo</TriggerLabel>
+                <ControlPageLabel>Bool YesNo</ControlPageLabel>
+            </State>
+            <State id="sBool10">
+                <ValueType boolType="OneZero">Boolean</ValueType>
+                <TriggerLabel>Bool OneZero</TriggerLabel>
+                <ControlPageLabel>Bool OneZero</ControlPageLabel>
+            </State>
+            <State id="sEnum">
+                <ValueType>
+                    <List>
+                        <Option value="alpha">Alpha</Option>
+                        <Option value="beta">Beta</Option>
+                        <Option value="gamma">Gamma</Option>
+                    </List>
+                </ValueType>
+                <TriggerLabel>Enum</TriggerLabel>
+                <TriggerLabelPrefix>Enum is</TriggerLabelPrefix>
+                <ControlPageLabel>Enum</ControlPageLabel>
+                <ControlPageLabelPrefix>Enum is</ControlPageLabelPrefix>
+            </State>
+            <State id="sSep">
+                <ValueType>Separator</ValueType>
+            </State>
+        </States>
+        <UiDisplayStateId>sStr</UiDisplayStateId>
+    </Device>
+    <!-- U1 on a NEW object. The Configure dialog and probeCustom can only show U1 on objects
+         that already exist with the key missing; a new device is the case that decides what a
+         plugin's new device saves. The same static menu, no dynamic list, nothing else. -->
+    <Device type="custom" id="probeNewDialog" allowUserCreation="true">
+        <Name>U1 New Device Probe</Name>
+        <ConfigUI>
+            <Field id="u1Intro" type="label">
+                <Label>U1 on a new device. Before touching anything: which item does Static menu show? Open it: is None in it? Press Record values, then Save. Name the device zzConformanceProbe_dialog_new, so that Remove Dialog Test Device deletes it.</Label>
+            </Field>
+            <Field id="u1Menu" type="menu" defaultValue="">
+                <Label>Static menu:</Label>
+                <List>
+                    <Option value="">None</Option>
+                    <Option value="alpha">Alpha</Option>
+                    <Option value="beta">Beta</Option>
+                </List>
+                <CallbackMethod>choiceChanged</CallbackMethod>
+            </Field>
+            <Field id="record" type="button">
+                <Label>Record:</Label>
+                <Title>Record values</Title>
+                <CallbackMethod>recordValues</CallbackMethod>
+            </Field>
+        </ConfigUI>
+        <States>
+            <State id="sStr">
+                <ValueType>String</ValueType>
+                <TriggerLabel>String</TriggerLabel>
+                <ControlPageLabel>String</ControlPageLabel>
+            </State>
+        </States>
+        <UiDisplayStateId>sStr</UiDisplayStateId>
+    </Device>
+</Devices>

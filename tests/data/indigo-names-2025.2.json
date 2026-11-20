@@ -1,0 +1,468 @@
+{
+ "_about": "Names only, for the tests: the part of the indigo module (Indigo 2025.2) that this plugin and its test stand-in use, with each name's kind and, for a value, its Python type. No signatures, docstrings or values beyond enum numbers. tests/indigo_surface.py answers 'does indigo.a.b exist?' from it. A name the code starts to use must be added here, or the strictness tests fail.",
+ "module": {
+  "members": {
+   "DeviceStateChangeTrigger": {
+    "members": {
+     "configured": {},
+     "description": {},
+     "deviceId": {},
+     "enabled": {},
+     "folderId": {},
+     "globalProps": {},
+     "id": {},
+     "name": {},
+     "pluginProps": {},
+     "refreshFromServer": {},
+     "remoteDisplay": {},
+     "replaceOnServer": {},
+     "replacePluginPropsOnServer": {},
+     "stateChangeType": {},
+     "stateSelector": {},
+     "stateSelectorIndex": {},
+     "stateValue": {},
+     "suppressLogging": {}
+    }
+   },
+   "Dict": {},
+   "DimmerDevice": {},
+   "Folder": {
+    "members": {
+     "description": {},
+     "globalProps": {},
+     "id": {},
+     "name": {},
+     "pluginProps": {},
+     "refreshFromServer": {},
+     "remoteDisplay": {},
+     "replaceOnServer": {}
+    }
+   },
+   "FolderCmds": {
+    "members": {
+     "create": {},
+     "delete": {},
+     "displayInRemoteUI": {}
+    }
+   },
+   "FolderList": {
+    "members": {
+     "subscribeToChanges": {}
+    }
+   },
+   "PluginBase": {
+    "members": {
+     "StopThread": {},
+     "actionGroupCreated": {},
+     "actionGroupDeleted": {},
+     "actionGroupUpdated": {},
+     "closedDeviceConfigUi": {},
+     "closedEventConfigUi": {},
+     "closedPrefsConfigUi": {},
+     "controlPageCreated": {},
+     "controlPageDeleted": {},
+     "controlPageUpdated": {},
+     "debug": {},
+     "deviceCreated": {},
+     "deviceDeleted": {},
+     "deviceStartComm": {},
+     "deviceStopComm": {},
+     "deviceUpdated": {},
+     "device_updated": {},
+     "didDeviceCommPropertyChange": {},
+     "didTriggerProcessingPropertyChange": {},
+     "getDeviceConfigUiValues": {},
+     "getDeviceDisplayStateId": {},
+     "getDeviceStateList": {},
+     "getEventConfigUiValues": {},
+     "getPrefsConfigUiValues": {},
+     "prepareToSleep": {},
+     "scheduleCreated": {},
+     "scheduleDeleted": {},
+     "scheduleUpdated": {},
+     "sleep": {},
+     "stopConcurrentThread": {},
+     "triggerCreated": {},
+     "triggerDeleted": {},
+     "triggerStartProcessing": {},
+     "triggerStopProcessing": {},
+     "triggerUpdated": {},
+     "validateActionConfigUi": {},
+     "validateDeviceConfigUi": {},
+     "validateEventConfigUi": {},
+     "validatePrefsConfigUi": {},
+     "variableCreated": {},
+     "variableDeleted": {},
+     "variableUpdated": {},
+     "wakeUp": {}
+    }
+   },
+   "PluginEventTrigger": {
+    "members": {
+     "configured": {},
+     "description": {},
+     "enabled": {},
+     "folderId": {},
+     "globalProps": {},
+     "id": {},
+     "name": {},
+     "pluginId": {},
+     "pluginProps": {},
+     "pluginTypeId": {},
+     "refreshFromServer": {},
+     "remoteDisplay": {},
+     "replaceOnServer": {},
+     "replacePluginPropsOnServer": {},
+     "suppressLogging": {}
+    }
+   },
+   "PluginInfo": {
+    "kind": "class",
+    "members": {
+     "isEnabled": {},
+     "pluginDisplayName": {},
+     "pluginId": {},
+     "pluginVersion": {},
+     "restart": {}
+    }
+   },
+   "RelayDevice": {},
+   "Schedule": {
+    "members": {
+     "absoluteTime": {},
+     "configured": {},
+     "dateType": {},
+     "description": {},
+     "enabled": {},
+     "folderId": {},
+     "globalProps": {},
+     "id": {},
+     "name": {},
+     "nextExecution": {},
+     "pluginProps": {},
+     "randomizeBy": {},
+     "refreshFromServer": {},
+     "remoteDisplay": {},
+     "replaceOnServer": {},
+     "replacePluginPropsOnServer": {},
+     "suppressLogging": {},
+     "timeType": {}
+    }
+   },
+   "ServerInfo": {
+    "members": {
+     "address": {},
+     "apiVersion": {},
+     "getDbFilePath": {},
+     "getEventLogList": {},
+     "getInstallFolderPath": {},
+     "getPlugin": {},
+     "log": {},
+     "subscribeToLogBroadcasts": {},
+     "version": {},
+     "waitUntilIdle": {}
+    }
+   },
+   "VariableValueChangeTrigger": {
+    "members": {
+     "configured": {},
+     "description": {},
+     "enabled": {},
+     "folderId": {},
+     "globalProps": {},
+     "id": {},
+     "name": {},
+     "pluginProps": {},
+     "refreshFromServer": {},
+     "remoteDisplay": {},
+     "replaceOnServer": {},
+     "replacePluginPropsOnServer": {},
+     "suppressLogging": {},
+     "variableChangeType": {},
+     "variableId": {},
+     "variableValue": {}
+    }
+   },
+   "ZWaveInterface": {
+    "members": {
+     "enterExclusionMode": {},
+     "enterInclusionMode": {},
+     "exitInclusionExclusionMode": {},
+     "isEnabled": {},
+     "sendConfigParm": {},
+     "sendRaw": {},
+     "startNetworkOptimize": {},
+     "stopNetworkOptimize": {},
+     "subscribeToIncoming": {},
+     "subscribeToOutgoing": {}
+    }
+   },
+   "actionGroup": {
+    "kind": "object",
+    "members": {
+     "create": {},
+     "delete": {},
+     "displayInRemoteUI": {},
+     "execute": {},
+     "getDependencies": {},
+     "moveToFolder": {}
+    }
+   },
+   "actionGroups": {
+    "kind": "object",
+    "members": {
+     "folder": {
+      "kind": "object",
+      "type": "FolderCmds"
+     },
+     "folders": {
+      "kind": "object",
+      "type": "FolderList"
+     },
+     "iter": {},
+     "subscribeToChanges": {}
+    }
+   },
+   "controlPages": {
+    "kind": "object",
+    "members": {
+     "folder": {
+      "kind": "object",
+      "type": "FolderCmds"
+     },
+     "folders": {
+      "kind": "object",
+      "type": "FolderList"
+     },
+     "iter": {},
+     "subscribeToChanges": {}
+    }
+   },
+   "devStateChange": {
+    "kind": "object",
+    "members": {
+     "create": {},
+     "delete": {},
+     "displayInRemoteUI": {},
+     "enable": {},
+     "execute": {},
+     "getDependencies": {},
+     "moveToFolder": {}
+    }
+   },
+   "device": {
+    "kind": "object",
+    "members": {
+     "beep": {},
+     "create": {},
+     "delete": {},
+     "displayInRemoteUI": {},
+     "enable": {},
+     "getDependencies": {},
+     "moveToFolder": {},
+     "ping": {},
+     "resetEnergyAccumTotal": {}
+    }
+   },
+   "devices": {
+    "kind": "object",
+    "members": {
+     "folder": {
+      "kind": "object",
+      "type": "FolderCmds"
+     },
+     "folders": {
+      "kind": "object",
+      "type": "FolderList"
+     },
+     "iter": {},
+     "subscribeToChanges": {}
+    }
+   },
+   "kDateType": {
+    "enum": {
+     "Absolute": 2,
+     "DaysOfWeek": 1,
+     "EveryDay": 0
+    },
+    "kind": "class",
+    "members": {}
+   },
+   "kDeviceAction": {},
+   "kProtocol": {
+    "enum": {
+     "Plugin": 999,
+     "ZWave": 500
+    },
+    "kind": "class",
+    "members": {}
+   },
+   "kSensorAction": {},
+   "kStateChange": {
+    "enum": {
+     "Changes": 116
+    },
+    "kind": "class",
+    "members": {}
+   },
+   "kThermostatAction": {},
+   "kTimeType": {
+    "enum": {
+     "Absolute": 0,
+     "Countdown": 3,
+     "Sunrise": 1,
+     "Sunset": 2
+    },
+    "kind": "class",
+    "members": {}
+   },
+   "kVarChange": {
+    "enum": {
+     "Changes": 6
+    },
+    "kind": "class",
+    "members": {}
+   },
+   "pluginEvent": {
+    "kind": "object",
+    "members": {
+     "create": {},
+     "delete": {},
+     "displayInRemoteUI": {},
+     "enable": {},
+     "execute": {},
+     "getDependencies": {},
+     "moveToFolder": {}
+    }
+   },
+   "schedule": {
+    "kind": "object",
+    "members": {
+     "create": {},
+     "delete": {},
+     "displayInRemoteUI": {},
+     "enable": {},
+     "execute": {},
+     "getDependencies": {},
+     "moveToFolder": {}
+    }
+   },
+   "schedules": {
+    "kind": "object",
+    "members": {
+     "folder": {
+      "kind": "object",
+      "type": "FolderCmds"
+     },
+     "folders": {
+      "kind": "object",
+      "type": "FolderList"
+     },
+     "iter": {},
+     "subscribeToChanges": {}
+    }
+   },
+   "server": {
+    "kind": "object",
+    "members": {
+     "apiVersion": {},
+     "getDbFilePath": {},
+     "getInstallFolderPath": {},
+     "getPlugin": {},
+     "log": {},
+     "subscribeToLogBroadcasts": {},
+     "version": {
+      "kind": "constant",
+      "type": "str"
+     },
+     "waitUntilIdle": {}
+    }
+   },
+   "trigger": {
+    "kind": "object",
+    "members": {
+     "delete": {},
+     "displayInRemoteUI": {},
+     "enable": {},
+     "execute": {},
+     "getDependencies": {},
+     "moveToFolder": {}
+    }
+   },
+   "triggers": {
+    "kind": "object",
+    "members": {
+     "folder": {
+      "kind": "object",
+      "type": "FolderCmds"
+     },
+     "folders": {
+      "kind": "object",
+      "type": "FolderList"
+     },
+     "iter": {},
+     "subscribeToChanges": {}
+    }
+   },
+   "utils": {
+    "kind": "module",
+    "members": {
+     "return_static_file": {}
+    }
+   },
+   "varValueChange": {
+    "kind": "object",
+    "members": {
+     "create": {},
+     "delete": {},
+     "displayInRemoteUI": {},
+     "enable": {},
+     "execute": {},
+     "getDependencies": {},
+     "moveToFolder": {}
+    }
+   },
+   "variable": {
+    "kind": "object",
+    "members": {
+     "create": {},
+     "delete": {},
+     "displayInRemoteUI": {},
+     "getDependencies": {},
+     "moveToFolder": {},
+     "updateValue": {}
+    }
+   },
+   "variables": {
+    "kind": "object",
+    "members": {
+     "folder": {
+      "kind": "object",
+      "type": "FolderCmds"
+     },
+     "folders": {
+      "kind": "object",
+      "type": "FolderList"
+     },
+     "iter": {},
+     "subscribeToChanges": {}
+    }
+   },
+   "zwave": {
+    "kind": "object",
+    "members": {
+     "enterExclusionMode": {},
+     "enterInclusionMode": {},
+     "exitInclusionExclusionMode": {},
+     "isEnabled": {},
+     "sendConfigParm": {},
+     "sendRaw": {},
+     "startNetworkOptimize": {},
+     "stopNetworkOptimize": {},
+     "subscribeToIncoming": {},
+     "subscribeToOutgoing": {}
+    }
+   }
+  }
+ }
+}

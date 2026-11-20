@@ -1,0 +1,35 @@
+# macOS
+.DS_Store
+._*
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Distribution
+Conformance.indigoPlugin.zip
+
+# Assistant notes — local only
+CLAUDE.md
+AGENTS.md
+
+# Secrets — never commit
+IndigoSecrets.py
+**/IndigoSecrets.py
+secrets.py
+**/secrets.py
+
+# Indigo runtime
+Contents/Packages/
+**/Contents/Packages/
+
+# Test runner and lint artefacts
+.pytest_cache/
+.ruff_cache/
