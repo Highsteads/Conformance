@@ -10,7 +10,7 @@
 #              probes, the edit probes (edit_probes.py), the automation probes
 #              (automation_runner.py) and probe C21 (c21.py). Copying the house to disk is off
 #              until Record is ticked in Configure (see locations.py for where things go).
-# Author:      CliveS & Claude Opus 5.5
+# Author:      CliveS & Claude Opus 5.5, Opus 5.6
 # Date:        05-10-2026 14:20 BST; 07-10-2026 17:20 BST 0.1.6: Events.xml and the trigger
 #              lifecycle journalled, objects journalled as plain dicts, U1/U2 dialog fields,
 #              runEditProbes / fixtures / cleanup, a start-up tidy of what a dead run left;
@@ -37,8 +37,12 @@
 #              mask lock plugins' lines; C21 masks lock and S0 frames in lines and refuses a
 #              Z-Wave device whose settings it cannot read; 20-11-2026 18:30 GMT the fourth
 #              review's: log lines split where a semicolon joined two sentences, comments
-#              point at the guide
-# Version:     0.2.0
+#              point at the guide;
+#              29-12-2026 0.2.1: a record that could not be written is said in a warning, with
+#              how many were lost, and so is the recovery; ticking Record takes the full copy of
+#              the house at once; folder and tag changes are recorded on Indigo 2026.1; a queued
+#              tidy always runs; what a Run Probes that died left is tidied too
+# Version:     0.2.1
 
 try:
     import indigo
@@ -71,7 +75,7 @@ import c21  # noqa: E402
 # ============================================================
 
 PLUGIN_ID      = "com.clives.indigoplugin.conformance"
-PLUGIN_VERSION = "0.2.0"
+PLUGIN_VERSION = "0.2.1"
 # The data folder's plugin-recordings, when a test sets one; None: worked out at start
 # (locations.py), under the user's own home.
 REC_DIR        = None
@@ -81,6 +85,7 @@ PROBE_PREFIX   = "zzConformanceProbe"
 JOURNAL_SIZE   = 50000
 FLUSH_SECONDS  = 10
 PRUNE_SECONDS  = 3600       # how often the retention limit is applied while running
+TROUBLE_SECONDS = 60        # how long writing must work before a spell of trouble is over
 RECORD_PREF    = "recordHouse"
 RETAIN_PREF    = "retentionDays"
 MASK_PREF      = "maskRecords"
@@ -188,6 +193,9 @@ class Plugin(indigo.PluginBase):
             self.rec_dir = loc.rec_dir(base)
         self.recorder_dir = loc.recorder_dir(base)
         self._start_notes = []
+        self._trouble      = None         # why records are being lost, while they are
+        self._trouble_lock = threading.Lock()
+        self._not_compressed = set()        # finished days already said not to compress
         self._carry_over()
         # The day journal on disk: off until Configure says otherwise, masked, pruned.
         self.writer       = rc.Recording(self.rec_dir)
@@ -217,9 +225,7 @@ class Plugin(indigo.PluginBase):
     def __getattr__(self, name):
         """Only reached when normal lookup fails. Journals each missing name once - which
         optional callbacks the host looks for - then raises AttributeError, as it would
-        without this method. Nothing is answered on a guess: Indigo documents no folder
-        change callback, so none is invented (folder state comes from the recorder's folder
-        refreshes and the snapshot at start)."""
+        without this method. Nothing is answered on a guess."""
         if name.startswith("__"):
             raise AttributeError(name)
         own = self.__dict__
@@ -242,11 +248,63 @@ class Plugin(indigo.PluginBase):
         rec = {"t": time.time(), "seq": seq, "thr": threading.current_thread().name, "cb": cb}
         rec.update(info)
         self.journal.append(rec)
+        self._to_disk(rec)
+        return seq
+
+    def _to_disk(self, rec):
+        """One record to the day file, when Record is on. Never raises: recording must not
+        break a callback."""
         try:
             self.writer.write(rec)
-        except Exception as exc:  # never let recording break a callback
-            self.logger.debug(f"journal write failed: {exc}")
-        return seq
+        except Exception as exc:
+            self._write_failed(exc, lost=1)
+
+    def _write_failed(self, exc, lost=0):
+        """Count what could not be written, and say so once for each spell of trouble. The
+        warning is itself a log line that comes back to be recorded, so the trouble is noted
+        before it is said."""
+        with self._trouble_lock:
+            first = self._trouble is None
+            if first:
+                self._trouble = {"lost": 0}
+            self._trouble.update(lost=self._trouble["lost"] + lost, at=time.time(),
+                                 count=self.writer.count, why=f"{type(exc).__name__}: {exc}")
+        if first:
+            self.logger.warning(f"the recording in {self.rec_dir} cannot be written, so records "
+                                f"are being lost: {type(exc).__name__}: {exc}. A line will say "
+                                "when it can be written again")
+
+    def _write_worked(self):
+        """After a flush that raised nothing: the end of a spell of trouble, once a record has
+        reached the disk since and TROUBLE_SECONDS have passed without another failure."""
+        with self._trouble_lock:
+            was = self._trouble
+            if (was is None or self.writer.count <= was["count"] or
+                    time.time() - was["at"] < TROUBLE_SECONDS):
+                return
+            self._trouble = None
+        self.logger.info(f"the recording can be written again: {was['lost']} "
+                         f"{'record was' if was['lost'] == 1 else 'records were'} lost")
+
+    def _flush_tick(self):
+        """What the flushing thread does each time: the records to disk, then any day that is
+        over compressed. Never raises."""
+        try:
+            self.writer.flush()
+            self._write_worked()
+        except Exception as exc:
+            self._write_failed(exc)
+            return
+        try:
+            failed = self.writer.compress_finished()
+        except Exception as exc:
+            failed = [("a finished day", f"{type(exc).__name__}: {exc}")]
+        for name, why in failed:
+            if name not in self._not_compressed:
+                self._not_compressed.add(name)
+                self.logger.warning(f"{name} in {self.rec_dir} could not be compressed: {why}. It "
+                                    "is kept as it is, nothing is lost, and it is tried again "
+                                    "every hour")
 
     def journal_since(self, seq, cb=None, elem_id=None):
         """Journal entries after seq, optionally only one callback or one element."""
@@ -347,6 +405,7 @@ class Plugin(indigo.PluginBase):
                 getattr(indigo, coll).subscribeToChanges()
             except Exception as exc:
                 self._j("subscribe_failed", collection=coll, error=str(exc))
+        self._subscribe_2026_1()
         try:
             indigo.server.subscribeToLogBroadcasts()
         except Exception as exc:
@@ -360,30 +419,59 @@ class Plugin(indigo.PluginBase):
         if not self.writer.on:
             self.logger.info("not recording: tick Record in Plugins > Conformance > Configure to "
                              "keep a copy of every object and every log line")
-            self._resume_edit_probes()
-            self._resume_automation_probes()
+        else:
+            self._snapshot_house()
+        self._resume_edit_probes()
+        self._resume_automation_probes()
+
+    def _subscribe_2026_1(self):
+        """From 2026.1 Indigo tells a plugin about changes to folders, one list at a time, and
+        to its tag library. Before that a folder subscription did nothing, so none is made."""
+        if not hasattr(indigo.PluginBase, "folder_created"):
             return
+        for coll in COLLECTIONS:
+            try:
+                getattr(indigo, coll).folders.subscribeToChanges()
+            except Exception as exc:
+                self._j("subscribe_failed", collection=f"{coll}.folders", error=str(exc))
+        try:
+            getattr(indigo.server, "subscribeToTagChanges")()
+        except Exception as exc:
+            self._j("subscribe_failed", collection="tags", error=str(exc))
+
+    def _snapshot_house(self):
+        """A full copy of every object and folder list to the day file: at start, and when
+        Record is ticked."""
         counts = {}
         for coll in COLLECTIONS:
             n = 0
             for elem in getattr(indigo, coll):
-                self.writer.write({"t": time.time(), "cb": "snapshot", "kind": coll,
-                                   "id": elem.id, "obj": rc.snapshot(elem)})
+                self._to_disk({"t": time.time(), "cb": "snapshot", "kind": coll,
+                               "id": elem.id, "obj": rc.snapshot(elem)})
                 n += 1
             counts[coll] = n
             try:
                 folders = [{"id": f.id, "name": f.name,
                             "remoteDisplay": rc.to_plain(getattr(f, "remoteDisplay", None))}
                            for f in getattr(indigo, coll).folders]
-                self.writer.write({"t": time.time(), "cb": "snapshot", "kind": f"{coll}.folders",
-                                   "obj": folders})
+                self._to_disk({"t": time.time(), "cb": "snapshot", "kind": f"{coll}.folders",
+                               "obj": folders})
             except Exception as exc:
                 self._j("snapshot_failed", collection=f"{coll}.folders", error=str(exc))
         self._j("snapshot_done", counts=counts)
-        self.logger.info(f"recording {sum(counts.values())} objects and every change to them in "
-                         f"{self.rec_dir}")
-        self._resume_edit_probes()
-        self._resume_automation_probes()
+        if self._trouble is None and self.writer.on:
+            self.logger.info(f"recording {sum(counts.values())} objects and every change to them "
+                             f"in {self.rec_dir}")
+
+    def _snapshot_on_its_own(self):
+        """The full copy on a thread of its own: a large house takes seconds, and Configure is
+        waiting for closedPrefsConfigUi to come back."""
+        def copy():
+            try:
+                self._snapshot_house()
+            except Exception as exc:
+                self.logger.exception(exc)
+        threading.Thread(target=copy, name="conformance-snapshot", daemon=True).start()
 
     def shutdown(self):
         self._j("shutdown")
@@ -391,20 +479,20 @@ class Plugin(indigo.PluginBase):
             self.c21.on_shutdown()
         except Exception:
             pass
-        self.writer.close()
+        try:
+            self.writer.close()
+        except Exception as exc:
+            self._write_failed(exc)
 
     def runConcurrentThread(self):
         self._j("runConcurrentThread_start")
         last_prune = time.time()
         try:
             while True:
-                try:
-                    self.writer.flush()
-                    if time.time() - last_prune >= PRUNE_SECONDS:
-                        last_prune = time.time()
-                        self._prune()
-                except Exception as exc:  # one bad tick must not stop the flushing
-                    self.logger.debug(f"flush failed: {exc}")
+                self._flush_tick()
+                if time.time() - last_prune >= PRUNE_SECONDS:
+                    last_prune = time.time()
+                    self._prune()
                 self.sleep(FLUSH_SECONDS)
         except self.StopThread:
             self._j("runConcurrentThread_StopThread")
@@ -547,6 +635,38 @@ class Plugin(indigo.PluginBase):
         self._j("actionGroupDeleted", id=group.id, obj=rc.snapshot(group))
         super().actionGroupDeleted(group)
 
+    # Folders and the tag library: only Indigo 2026.1 and later call these. They go to the day
+    # file alone, not the journal in memory, which the probes read and compare from one version
+    # of Indigo to the next.
+
+    def _folder(self, cb, folder, **more):
+        self._to_disk({"t": time.time(), "cb": cb, "obj": self._folder_info(folder), **more})
+
+    @staticmethod
+    def _folder_info(folder):
+        return {name: rc.to_plain(getattr(folder, name, None))
+                for name in ("id", "name", "parentType", "remoteDisplay", "tags")}
+
+    def folder_created(self, folder):
+        self._folder("folder_created", folder)
+
+    def folder_updated(self, orig_folder, new_folder):
+        self._folder("folder_updated", new_folder,
+                     diff=rc.diff(self._folder_info(orig_folder), self._folder_info(new_folder)))
+
+    def folder_deleted(self, folder):
+        self._folder("folder_deleted", folder)
+
+    def tag_created(self, tag):
+        self._to_disk({"t": time.time(), "cb": "tag_created", "tag": rc.to_plain(tag)})
+
+    def tag_updated(self, orig_tag, new_tag):
+        self._to_disk({"t": time.time(), "cb": "tag_updated", "tag": rc.to_plain(new_tag),
+                       "diff": rc.diff(rc.to_plain(orig_tag), rc.to_plain(new_tag))})
+
+    def tag_deleted(self, tag):
+        self._to_disk({"t": time.time(), "cb": "tag_deleted", "tag": rc.to_plain(tag)})
+
     def controlPageCreated(self, page):
         self._j("controlPageCreated", id=page.id, obj=rc.snapshot(page))
         super().controlPageCreated(page)
@@ -664,9 +784,9 @@ class Plugin(indigo.PluginBase):
                              "before 0.2.0 used, and nothing in it is deleted: the limit "
                              "applies only to a new install's folder")
         if self.writer.on and not was:
-            self.logger.info(f"recording switched on, to {self.rec_dir}: it starts with the "
-                             "next change (a full copy of every object is taken at the next "
-                             "start)")
+            self.logger.info(f"recording switched on, to {self.rec_dir}: a full copy of every "
+                             "object is being taken now")
+            self._snapshot_on_its_own()
         elif was and not self.writer.on:
             self.logger.info("recording switched off: nothing more is written")
 
@@ -721,7 +841,7 @@ class Plugin(indigo.PluginBase):
         gone = 0
         for dev in list(indigo.devices.iter("self")):
             if dev.name.startswith(f"{PROBE_PREFIX}_dialog"):
-                indigo.device.delete(dev.id)
+                indigo.device.delete(dev.id, autoDeleteSiblingDevices=False)
                 gone += 1
         self.logger.info(f"dialog test device removed ({gone})")
 
@@ -812,28 +932,27 @@ class Plugin(indigo.PluginBase):
         return dict(self.probe_state)
 
     def _start_probes(self):
-        if self.probe_state["running"]:
+        if not self._claim_slot({"running": True, "last": None, "started": time.time()}):
             return {"started": False, "reason": "already running"}
-        self.probe_state = {"running": True, "last": None, "started": time.time()}
         threading.Thread(target=self._run_probes, name="conformance-probes", daemon=True).start()
         return {"started": True}
 
     def _run_probes(self):
-        import importlib
-        import probes_plugin
-        importlib.reload(probes_plugin)
-        # A log watcher may excuse the errors a probe run provokes on purpose (an invalid
-        # enum value, say) only when THIS line is in the log just before them: keep the words.
-        self.logger.info("probes started")
-        out = _os.path.join(self._results_dir(),
-                            f"plugin-probes-{indigo.server.version.rsplit('.', 1)[0]}.json")
         try:
+            probes_plugin = self._probes_module()
+            # A log watcher may excuse the errors a probe run provokes on purpose (an invalid
+            # enum value, say) only when THIS line is in the log just before them: keep the
+            # words.
+            self.logger.info("probes started")
+            out = _os.path.join(self._results_dir(),
+                                f"plugin-probes-{indigo.server.version.rsplit('.', 1)[0]}.json")
             summary = probes_plugin.run(self, out)
-            self.probe_state = {"running": False, "last": summary, "out": out}
             self.logger.info(f"probes finished: {summary}")
+            state = {"running": False, "last": summary, "out": out}
         except Exception as exc:
-            self.probe_state = {"running": False, "last": f"failed: {type(exc).__name__}: {exc}"}
             self.logger.exception(exc)
+            state = {"running": False, "last": f"failed: {type(exc).__name__}: {exc}"}
+        self._end_job(state)
 
     def echoAction(self, action, dev=None, callerWaitingForResult=None):
         """Hidden action reached at /message/<pluginId>/echo/. Records what Indigo's web
@@ -886,19 +1005,25 @@ class Plugin(indigo.PluginBase):
     def runMessageProbesAction(self, *args, **kwargs):
         """The /message/ probes, as a separate process (see runHttpProbesAction)."""
         self._j("runMessageProbesAction")
-        if self.probe_state["running"]:
+        if not self._claim_slot({"running": True, "last": None, "started": time.time()}):
             return {"started": False, "reason": "already running"}
-        self.probe_state = {"running": True, "last": None, "started": time.time()}
         threading.Thread(target=self._run_script_probe, args=("message_probes.py", "message"),
                          name="conformance-message-probes", daemon=True).start()
         return {"started": True}
 
     def _not_run(self, label, why):
-        """A probe that needs what is not there: say so plainly, run nothing."""
-        summary = {"not_run": why}
-        self.probe_state = {"running": False, "last": summary}
+        """A probe that needs what is not there: say so plainly, run nothing, and give the slot
+        back."""
         self.logger.warning(f"{label} probes not run: {why}")
-        return summary
+        self._end_job({"running": False, "last": {"not_run": why}})
+
+    def _script_done(self, label, summary, out):
+        """The end of a run of a capture script: a warning when it did not work, which a zero
+        exit code and a clean clean-up say it did, then the slot given back."""
+        clean = summary.get("rc") == 0 and not summary.get("cleanup")
+        say = self.logger.info if clean else self.logger.warning
+        say(f"{label} probes finished{'' if clean else ' with problems'}: {summary}")
+        self._end_job({"running": False, "last": summary, "out": out})
 
     def _capture_ready(self, label, script_name):
         """(script, python) for a capture script, or None after saying what is missing."""
@@ -931,16 +1056,14 @@ class Plugin(indigo.PluginBase):
                        "stderr": res.stderr.strip()[-600:]}
         except Exception as exc:
             summary = {"failed": f"{type(exc).__name__}: {exc}"}
-        self.probe_state = {"running": False, "last": summary, "out": out}
-        self.logger.info(f"{label} probes finished: {summary}")
+        self._script_done(label, summary, out)
 
     def runHttpProbesAction(self, *args, **kwargs):
         """HTTP API probes. They must run as a separate process: a request made from
         inside a web-server dispatch queues behind that dispatch and times out."""
         self._j("runHttpProbesAction")
-        if self.probe_state["running"]:
+        if not self._claim_slot({"running": True, "last": None, "started": time.time()}):
             return {"started": False, "reason": "already running"}
-        self.probe_state = {"running": True, "last": None, "started": time.time()}
         threading.Thread(target=self._run_http_probes, name="conformance-http-probes",
                          daemon=True).start()
         return {"started": True}
@@ -979,8 +1102,7 @@ class Plugin(indigo.PluginBase):
                         fn(arg)
                     except Exception as exc:
                         summary = dict(summary or {}, cleanup=str(exc))
-            self.probe_state = {"running": False, "last": summary, "out": out}
-            self.logger.info(f"http probes finished: {summary}")
+            self._script_done("http", summary, out)
 
     # --------------------------------------------------------
     # Edit probes (edit_probes.py). Results go to the data folder,
@@ -1027,6 +1149,12 @@ class Plugin(indigo.PluginBase):
         mod = importlib.reload(edit_probes)
         mod.INDIDB_PY = loc.capture_file(self._capture(), "indidb.py")
         return mod
+
+    def _probes_module(self):
+        """probes_plugin, reloaded as edit_probes is."""
+        import importlib
+        import probes_plugin
+        return importlib.reload(probes_plugin)
 
     def _claim_slot(self, state):
         """Take the one probe-job slot: True and the state set, or False when a job runs."""
@@ -1108,17 +1236,19 @@ class Plugin(indigo.PluginBase):
                     self.logger.info(f"  {line}")
             elif job == "cleanup":
                 self.logger.info("probes started")
-                done = edit_probes.sweep(include_fixtures=kwargs.get("fixtures", False))
+                done = (edit_probes.sweep(include_fixtures=kwargs.get("fixtures", False)) +
+                        self._probes_module().tidy())
                 summary = {"swept": done}
                 self.logger.info(f"edit probe leftovers removed: {len(done)} "
                                  f"({'; '.join(done) if done else 'nothing to do'})")
             elif job == "tidy":
                 # What a run that died left (a plugin or server stop mid-run): an enabled
-                # fixture schedule or trigger, and zzConformanceProbe_edit... objects.
+                # fixture schedule or trigger, zzConformanceProbe_edit... objects, and what Run
+                # Probes makes.
                 self.logger.info("probes started")
-                done = edit_probes.tidy()
+                done = edit_probes.tidy() + self._probes_module().tidy()
                 summary = {"tidied": done}
-                self.logger.warning("edit-probe leftovers found at start (what a run that did "
+                self.logger.warning("probe leftovers found at start (what a run that did "
                                     f"not finish leaves) and tidied: {'; '.join(done)}")
         except Exception as exc:
             summary = f"failed: {type(exc).__name__}: {exc}"
@@ -1137,7 +1267,7 @@ class Plugin(indigo.PluginBase):
             return
         if not pending:
             try:
-                todo = edit_probes.tidy(dry_run=True)
+                todo = edit_probes.tidy(dry_run=True) + self._probes_module().tidy(dry_run=True)
             except Exception as exc:
                 self._j("edit_tidy_failed", error=f"{type(exc).__name__}: {exc}")
                 return
@@ -1408,6 +1538,9 @@ class Plugin(indigo.PluginBase):
             return
         if not pending:
             try:
+                gone = runner.remove_working_files(self.rec_dir)
+                if gone:
+                    self._j("automation_files_removed", files=gone)
                 todo = runner.tidy(dry_run=True)
             except Exception as exc:
                 self._j("automation_tidy_failed", error=f"{type(exc).__name__}: {exc}")
@@ -1424,7 +1557,7 @@ class Plugin(indigo.PluginBase):
             self.logger.warning("automation-probe leftovers found at start, while another probe "
                                 "job runs: the tidy waits for it to end. Disabled now: "
                                 f"{'; '.join(done) if done else 'nothing was enabled'}")
-            self._queue_job("automation-tidy", lambda: self._start_automation_job("tidy"))
+            self._queue_job("automation-tidy", self._automation_tidy_turn)
             return
         self._j("automation_resume", t_restart=pending.get("t_restart"))
         if self.probe_state.get("running"):
@@ -1432,6 +1565,11 @@ class Plugin(indigo.PluginBase):
                              "when the probe job now running ends")
         self._queue_job("automation-resume",
                         lambda: self._begin_automation_resume(runner, pending))
+
+    def _automation_tidy_turn(self):
+        """The waiting tidy's turn; when another job took the slot first, it waits again."""
+        if not self._start_automation_job("tidy").get("started"):
+            self._queue_job("automation-tidy", self._automation_tidy_turn)
 
     def _begin_automation_resume(self, runner, pending):
         """The resume's thread, once the slot is free (see _resume_automation_probes)."""
@@ -1475,11 +1613,14 @@ class Plugin(indigo.PluginBase):
     def showPluginInfo(self, valuesDict=None, typeId=None):
         if log_startup_banner:
             record, days, mask, _problem = self._settings()
+            trouble = self._trouble
             log_startup_banner(self.pluginId, self.pluginDisplayName, self.pluginVersion, extras=[
                 ("Data folder:", self.rec_dir),
                 ("Recording:", ((f"on, keeping {days} days" if days and not self.carried
                                  else "on, keeping every day")
-                                + (", masked" if mask else ", unmasked")) if record else "off"),
+                                + (", masked" if mask else ", unmasked")
+                                + (f", but NOT being written ({trouble['why']})" if trouble
+                                   else "")) if record else "off"),
                 ("Records written:", str(self.writer.count)),
                 ("Capture tools:", self._capture() or "none set"),
             ])

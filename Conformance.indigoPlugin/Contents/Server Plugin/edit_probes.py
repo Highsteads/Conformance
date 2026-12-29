@@ -410,7 +410,11 @@ def _named(kind, prefixes):
 
 
 def _delete(kind, oid):
-    getattr(indigo, CMD[kind]).delete(oid)
+    if kind == "devices":
+        # Indigo deletes every device grouped with this one too unless told not to.
+        indigo.device.delete(oid, autoDeleteSiblingDevices=False)
+    else:
+        getattr(indigo, CMD[kind]).delete(oid)
 
 
 def _delete_folder_if_ours(kind, fid):

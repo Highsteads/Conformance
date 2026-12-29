@@ -124,6 +124,20 @@ def test_the_guide_names_the_words_the_masking_matches():
     assert m and set(re.split(r", | or ", m.group(1))) == set(rc.ANY_WORDS)
 
 
+def test_the_guides_personal_names_are_the_ones_masked():
+    part = section(read(DOCS, "what-it-records.md"), "## What a recording holds")
+    part = part[part.index("**Values with a personal name**"):part.index("A device's own `address`")]
+    for name in ("latitude", "longitude", "coordinates", "coords", "lat", "lng", "lon", "lat long",
+                 "GPS", "GPS location", "GPS position", "homeLat", "home_lon", "email",
+                 "email to", "email from", "email address", "mail address", "notifyEmail", "phone", "phone number", "mobile number", "cell number",
+                 "street", "street address", "home address", "postal address", "mailing address",
+                 "billing address", "delivery address", "postcode", "zip code"):
+        assert name in part, name
+        for sep in ("_", "-", ""):
+            assert rc.is_private_key(name.replace(" ", sep)), (name, sep)
+    assert not rc.is_private_key("address")
+
+
 def test_the_guide_says_what_else_is_masked():
     """A variable by its name, a state's display copy and the runs of bytes in Z-Wave's
     lines, in a recording, and Z-Wave's lines in probe results too."""

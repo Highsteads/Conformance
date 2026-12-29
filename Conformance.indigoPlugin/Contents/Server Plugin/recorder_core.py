@@ -22,7 +22,11 @@
 #              Z-Wave each run of bytes that could hold a door code is masked; pwd, bearer,
 #              cookie and authorisation anywhere in a name, psk at its end, local, shared and
 #              licence keys, and a hyphen wherever an underscore may be.
-# Author:      CliveS & Claude Opus 5.5
+#              1.5 (Conformance 0.2.1): names that say they hold something personal (position,
+#              e-mail, phone, street address) are masked too; half an emoji is written, not
+#              lost; a finished day is gzipped by the flushing thread, whole or not at all, and
+#              added to when the clock was set back; a file that would not close is let go.
+# Author:      CliveS & Claude Opus 5.6
 # Date:        05-10-2026 14:00 BST; 07-10-2026 16:58 BST trigger_info, read_day_records,
 #              write_private_json; 20-11-2026 15:10 GMT Recording, masking, prune_days;
 #              20-11-2026 16:30 GMT the review's findings: masking a setting, credential names
@@ -30,16 +34,19 @@
 #              word at the end of any name, alarm and panel codes, a token count left as it
 #              is, writes_to_disk and records_since for readers of the day files while Record
 #              is off; 20-11-2026 17:50 GMT 1.3, the third review's; 20-11-2026 18:15 GMT
-#              1.4, the fourth review's
-# Version:     1.4
+#              1.4, the fourth review's; 29-12-2026 1.5
+# Version:     1.5
 
 import datetime
+import errno
 import gzip
 import json
 import os
 import re
 import shutil
 import threading
+import time
+import zlib
 
 MAX_DEPTH = 8
 
@@ -129,11 +136,19 @@ def diff(old, new, path=""):
     return out
 
 
+# How long a day that would not compress is left before it is tried again.
+COMPRESS_RETRY = 3600
+
+
 class DayWriter:
-    """Appends records as JSON lines to <dir>/<YYYY-MM-DD>.jsonl; gzips earlier days.
+    """Appends records as JSON lines to <dir>/<YYYY-MM-DD>.jsonl; gzips earlier days when
+    compress_finished is called.
 
     Files are created 0600 in a 0700 folder: device snapshots carry other plugins'
     settings, some of them credentials. Thread-safe; callbacks arrive on several threads.
+
+    Each record goes to the file as it is written, with nothing held back: a write that raises
+    has lost that one record and no other, and leaves no part of it behind.
     """
 
     def __init__(self, out_dir, today=None):
@@ -141,7 +156,9 @@ class DayWriter:
         self._today  = today or (lambda: datetime.date.today().isoformat())
         self._lock   = threading.Lock()
         self._day    = None
-        self._fh     = None
+        self._fd     = None
+        self._to_compress    = False
+        self._compress_after = 0        # time.monotonic() before which not to try again
         self.count   = 0
         os.makedirs(out_dir, mode=0o700, exist_ok=True)
         os.chmod(out_dir, 0o700)
@@ -149,44 +166,124 @@ class DayWriter:
     def write(self, record):
         line = json.dumps(record, separators=(",", ":"), ensure_ascii=False,
                           default=lambda v: repr(v)[:200])
+        # Half an emoji (a lone surrogate) has no UTF-8 form. backslashreplace writes it as
+        # \ud83d, which is also JSON's own way to write it, so it reads back as it was.
+        data = (line + "\n").encode("utf-8", errors="backslashreplace")
         with self._lock:
             day = self._today()
-            if day != self._day:
+            if day != self._day or self._fd is None:
                 self._roll(day)
-            self._fh.write(line + "\n")
+            sent = os.write(self._fd, data)
+            if sent != len(data):
+                # The disk filled part way through the line: take that part back.
+                os.ftruncate(self._fd, os.fstat(self._fd).st_size - sent)
+                raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
             self.count += 1
 
     def flush(self):
-        with self._lock:
-            if self._fh:
-                self._fh.flush()
+        """Nothing is held back, so there is nothing to do; what reads the files calls it."""
 
     def close(self):
         with self._lock:
-            if self._fh:
-                self._fh.close()
-                self._fh = None
+            self._close_file()
+
+    def _close_file(self):
+        fd, self._fd = self._fd, None
+        if fd is not None:
+            os.close(fd)
 
     def _roll(self, day):
-        if self._fh:
-            self._fh.close()
+        self._close_file()
         path = os.path.join(self.out_dir, f"{day}.jsonl")
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-        self._fh  = os.fdopen(fd, "a", encoding="utf-8")
+        self._fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
         self._day = day
-        self._compress_before(day)
+        self._to_compress, self._compress_after = True, 0
 
-    def _compress_before(self, day):
-        for name in os.listdir(self.out_dir):
-            if not name.endswith(".jsonl") or name[:10] >= day:
-                continue
-            src = os.path.join(self.out_dir, name)
-            dst = src + ".gz"
-            fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with open(src, "rb") as fin, os.fdopen(fd, "wb") as raw, \
-                    gzip.GzipFile(fileobj=raw, mode="wb") as fout:
-                shutil.copyfileobj(fin, fout)
+    def compress_finished(self):
+        """Gzip the days before the one being written. Called by the thread that flushes, never
+        by write(): a busy day takes seconds, and Indigo waits while a callback runs. Returns
+        [(file name, why)] for each day that could not be: it stays as it was, the others are
+        done, and it is tried again in COMPRESS_RETRY seconds."""
+        with self._lock:
+            if not self._to_compress or time.monotonic() < self._compress_after:
+                return []
+            day = self._day
+        failed = []
+        for name in sorted(os.listdir(self.out_dir)):
+            m = DAY_FILE.match(name)
+            if m and not m.group(2) and m.group(1) < day:
+                try:
+                    self._compress(os.path.join(self.out_dir, name))
+                except Exception as exc:
+                    failed.append((name, f"{type(exc).__name__}: {exc}"))
+        with self._lock:
+            if self._day == day:
+                self._to_compress = bool(failed)
+                self._compress_after = time.monotonic() + COMPRESS_RETRY if failed else 0
+        return failed
+
+    def _compress(self, src):
+        """src gzipped to <src>.gz, whole or not at all. When that is there already (the clock
+        was set back past midnight and the day written to again) the new lines go after the old
+        ones, unless they are there: src could not be removed the last time. One that is damaged
+        is what a stop part way through left, beside the whole day it was made from, and is
+        made again. One that cannot be read just now raises, and is left alone."""
+        dst, tmp = src + ".gz", f"{src}.gz.tmp"
+        whole = os.path.exists(dst) and _gzip_length(dst)
+        size = os.path.getsize(src)
+        if whole and _gzip_ends_with(dst, whole, src, size):
+            self._remove_done(src, size)
+            return
+        try:
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "wb") as raw:
+                if whole:
+                    with open(dst, "rb") as old:
+                        shutil.copyfileobj(old, raw)
+                with open(src, "rb") as fin, gzip.GzipFile(fileobj=raw, mode="wb") as fout:
+                    shutil.copyfileobj(fin, fout)
+                    size = fin.tell()
+                raw.flush()
+                os.fsync(raw.fileno())      # on the disk before the day it replaces goes
+            self._remove_done(src, size, tmp, dst)
+        finally:
+            if os.path.exists(tmp):
+                os.remove(tmp)
+
+    def _remove_done(self, src, size, tmp=None, dst=None):
+        """Put tmp in dst's place (when given) and remove src, unless the clock was set back
+        again while it was read: src may be open once more, so it is left for the next time."""
+        with self._lock:
+            if os.path.basename(src)[:10] == self._day or os.path.getsize(src) != size:
+                return
+            if tmp:
+                os.replace(tmp, dst)
             os.remove(src)
+
+
+def _gzip_length(path):
+    """How many bytes the gzip file at path holds, or 0 when it is damaged or cut short. Any
+    other trouble reading it raises: it may be good."""
+    length = 0
+    try:
+        with gzip.open(path, "rb") as fh:
+            while block := fh.read(1 << 20):
+                length += len(block)
+    except (gzip.BadGzipFile, EOFError, zlib.error):
+        return 0
+    return length
+
+
+def _gzip_ends_with(path, length, src, size):
+    """True when the last bytes the gzip file at path holds are the whole of the file src."""
+    if size > length:
+        return False
+    with gzip.open(path, "rb") as fh, open(src, "rb") as new:
+        fh.seek(length - size)
+        while block := new.read(1 << 20):
+            if fh.read(len(block)) != block:
+                return False
+    return True
 
 
 # A day-file line starts with the record's time: {"t":1759853000.123,... (both the plugin's
@@ -310,6 +407,29 @@ LOCK_SOURCE = re.compile(r"(?i)\block\b")
 # other whose name starts so. With Z-Wave debug logging on, Indigo prints the frames it sends
 # and receives, and a lock's User Code frame holds a door code.
 ZWAVE_SOURCE = re.compile(r"(?i)^\s*z-?wave")
+# A prop or state whose name says it holds something personal: where the house is, an e-mail
+# address, a phone number, a street address. As above, each may end in more than one and a
+# number. The short words (lat, lng, lon, gps, phone, street) count only as the whole name or
+# as its last word (homeLat, home_lat), so flat, salon, microphone and streetLight are kept. A
+# plain address is a device's own (its node, or its place on the network) and is kept: a
+# recording says little without it.
+_LAST_WORD = r"(?:^|[_-]|(?<=[a-z0-9])(?=[A-Z]))"
+PERSONAL_KEY = re.compile(
+    rf"(?i:latitude|longitude|coordinates|coords|lat{_SEP}(?:lng|long?){_END}"
+    rf"|(?:gps|geo){_SEP}(?:location|position){_END}"
+    rf"|(?:home|street|postal|mailing|billing|delivery){_SEP}address(?:es)?{_SEP}\d*$"
+    rf"|post{_SEP}code{_END}|zip{_SEP}code{_END})"
+    rf"|{_LAST_WORD}(?:[Ll]at|LAT|[Ll]ng|LNG|[Ll]on|LON|[Gg]ps|GPS|[Ss]treet|STREET){_END}")
+# A colour's place on the chart, not a place on the map.
+COLOUR_KEY = re.compile(rf"(?i)(?:colou?r|hue|(?<![a-z])xy){_SEP}(?:coordinates|coords)")
+# Names masked only when the value could be what the name says, since both are used for much
+# else: BobsPhone is a presence variable as often as a number, and voicemail ends in email.
+EMAIL_KEY = re.compile(rf"(?i:mail(?:s|{_SEP}(?:to|from|address(?:es)?|recipients?))?{_SEP}\d*$)")
+PHONE_KEY = re.compile(
+    rf"(?i:(?:tele|home|work|cell|mobile){_SEP}phone{_END}"
+    rf"|(?:phone|mobile|telephone|cell){_SEP}(?:number|no|num){_END})"
+    rf"|{_LAST_WORD}(?:[Pp]hone|PHONE){_END}")
+PHONE_DIGITS = 5        # fewer than this in a value is no telephone number
 _DIFF_OPS = ("change", "add", "remove")
 # A day journal's name: <YYYY-MM-DD>.jsonl, gzipped once the day is over.
 DAY_FILE = re.compile(r"^(\d{4}-\d{2}-\d{2})\.jsonl(\.gz)?$")
@@ -330,6 +450,23 @@ def is_credential_key(name, value=_NO_VALUE):
     return not (isinstance(value, (int, float)) and not isinstance(value, bool))
 
 
+def is_private_key(name, value=_NO_VALUE):
+    """True when a prop or state called name, holding value, is masked on its way to disk: its
+    name is a credential's (is_credential_key) or says it holds something personal. An e-mail
+    name counts only for a value with an @ in it, and a phone's only for one with PHONE_DIGITS
+    digits or more; given no value, the name alone decides."""
+    if is_credential_key(name, value):
+        return True
+    text = str(name)
+    if PERSONAL_KEY.search(text) and not COLOUR_KEY.search(text):
+        return True
+    if EMAIL_KEY.search(text):
+        return value is _NO_VALUE or "@" in str(value)
+    if PHONE_KEY.search(text):
+        return value is _NO_VALUE or sum(c.isdigit() for c in str(value)) >= PHONE_DIGITS
+    return False
+
+
 def _masked(value):
     """MASK for a value that could hold a secret; None, "" and a bool are left as they are,
     since they hold none and show whether the setting is used."""
@@ -338,13 +475,13 @@ def _masked(value):
     return MASK
 
 
-def credential_parts(name):
-    """The credential names in name: the whole of it and each part between dots, so a state's
-    display copy (userCode.ui, beside userCode in a states dict) and a diff path
-    (states.userCode.ui) count as the name they hold does."""
+def private_parts(name):
+    """The names in name that are masked (is_private_key): the whole of it and each part
+    between dots, so a state's display copy (userCode.ui, beside userCode in a states dict) and
+    a diff path (states.userCode.ui) count as the name they hold does."""
     text = str(name)
     return tuple(part for part in dict.fromkeys([text] + text.split("."))
-                 if is_credential_key(part))
+                 if is_private_key(part))
 
 
 def _source(entry):
@@ -375,14 +512,14 @@ def mask_zwave_message(message):
 
 
 def _mask_leaves(value, names):
-    """value, held under one or more credential names, with every value in it masked (at any
+    """value, held under one or more names that are masked, with every value in it masked (at any
     depth, keys and shape kept), as each would be on its own under those names: a value is
     masked when any of the names masks it."""
     if isinstance(value, dict):
         return {k: _mask_leaves(v, names) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
         return [_mask_leaves(v, names) for v in value]
-    if any(is_credential_key(name, value) for name in names):
+    if any(is_private_key(name, value) for name in names):
         return _masked(value)
     return value
 
@@ -393,17 +530,17 @@ def _is_diff_entry(value):
 
 
 def _value_names(record):
-    """The credential names a {"name", "value"} pair (a variable, or a setting a plugin keeps
+    """The masked names a {"name", "value"} pair (a variable, or a setting a plugin keeps
     that way) holds its value under: those in its name."""
     name = record.get("name")
     if "value" not in record or not isinstance(name, str):
         return ()
-    return credential_parts(name)
+    return private_parts(name)
 
 
 def _diff_value_names(record):
     """For the record of a change to a named value (variableUpdated: the new object as obj,
-    and the diff), the credential names its value was held under: those in its name now, and
+    and the diff), the masked names its value was held under: those in its name now, and
     in its old and new names when the diff renames it."""
     obj, changes = record.get("obj"), record.get("diff")
     if not isinstance(obj, dict) or not isinstance(changes, list):
@@ -413,12 +550,13 @@ def _diff_value_names(record):
         if _is_diff_entry(entry) and entry[1] == "name":
             for name in entry[2:]:
                 if isinstance(name, str):
-                    names.extend(credential_parts(name))
+                    names.extend(private_parts(name))
     return tuple(dict.fromkeys(names))
 
 
 def mask_record(value):
-    """A copy of a journal record with everything held under a credential-shaped name masked:
+    """A copy of a journal record with everything held under a name that is masked (a
+    credential's, or one that says it holds something personal) replaced:
     under a dict key, or a diff entry's path, any part of which (between dots) is such a name,
     and the value of a {"name", "value"} pair (a variable) whose name is one, with a change to
     it. A list or group of settings under one is masked value by value. The Message of every
@@ -427,8 +565,10 @@ def mask_record(value):
     if isinstance(value, dict):
         out = {}
         for k, v in value.items():
-            names = credential_parts(k)
-            out[k] = _mask_leaves(v, names) if names else mask_record(v)
+            names = private_parts(k)
+            out[k] = mask_record(v)         # what is inside goes by its own names first
+            if names:
+                out[k] = _mask_leaves(out[k], names)
         names = _value_names(value)
         if names:
             out["value"] = _mask_leaves(out["value"], names)
@@ -447,10 +587,25 @@ def mask_record(value):
         return out
     if isinstance(value, list):
         if _is_diff_entry(value):
-            names = credential_parts(value[1])
+            names = private_parts(value[1])
             if names:
-                return [value[0], value[1]] + [_mask_leaves(v, names) for v in value[2:]]
+                return [value[0], value[1]] + [_mask_leaves(mask_record(v), names) for v in value[2:]]
         return [mask_record(v) for v in value]
+    return value
+
+
+def mask_log_lines(value):
+    """A copy of value with the masking mask_record gives a log line given to every line in it
+    as the web interfaces write one ({"typeStr", "message", ...}), at any depth. Nothing else is
+    touched."""
+    if isinstance(value, dict):
+        out = {k: mask_log_lines(v) for k, v in value.items()}
+        if "typeStr" in out and isinstance(out.get("message"), str):
+            out["message"] = mask_record({"TypeStr": out["typeStr"],
+                                          "Message": out["message"]})["Message"]
+        return out
+    if isinstance(value, list):
+        return [mask_log_lines(v) for v in value]
     return value
 
 
@@ -516,9 +671,9 @@ class Recording:
                 self._drop_writer()
 
     def _drop_writer(self):
-        if self._writer is not None:
-            self._writer.close()
-            self._writer = None
+        writer, self._writer = self._writer, None       # let go first, should closing raise
+        if writer is not None:
+            writer.close()
 
     def write(self, record):
         if not self.on:
@@ -536,6 +691,13 @@ class Recording:
         with self._lock:
             if self._writer is not None:
                 self._writer.flush()
+
+    def compress_finished(self):
+        """Gzip the days that are over (DayWriter.compress_finished, which says what it
+        returns). Not under this object's lock, which every callback takes to write."""
+        with self._lock:
+            writer = self._writer
+        return writer.compress_finished() if writer is not None else []
 
     def close(self):
         with self._lock:

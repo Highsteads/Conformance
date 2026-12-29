@@ -14,11 +14,13 @@ The dialog has three parts: a dialog test at the top, the settings in the middle
 | Setting | What it does |
 |---|---|
 | **Record** | Keeps a copy of every object and every event log line on disk, one file a day. Off until you tick it. See [What it records](what-it-records.md). |
-| **Mask credentials** | Ticked to start with. While it is, settings, states and variables whose names look like a password, key, token, PIN or code, every event log line whose source has the word Lock in it, and the runs of bytes in Z-Wave's lines that could hold a door code, are masked before a recording is written. [What it records](what-it-records.md) lists the names exactly. Untick it only if you need the real values in your own recordings. |
+| **Mask credentials** | Ticked to start with. While it is, settings, states and variables whose names look like a password, key, token, PIN or code, or like a latitude or longitude, a street address, an email address or a phone number, every event log line whose source has the word Lock in it, and the runs of bytes in Z-Wave's lines that could hold a door code, are masked before a recording is written. [What it records](what-it-records.md) lists the names exactly. Untick it only if you need the real values in your own recordings. |
 | **Keep recordings for (days)** | Recording files older than this are deleted at start, when you click **Save**, and every hour, whether **Record** is ticked or not. 30 to start with. 0 keeps every day. It must be a whole number, 0 or more, or **Save** refuses it, and an empty box counts as no number. |
 | **Capture tools folder** | Optional. A folder holding the capture tools, which some probes run as separate programs. Leave it blank if you do not have them. A leading `~` means your home folder. **Save** refuses a folder that does not exist. |
 
-Ticking **Record** and clicking **Save** starts recording with the next change. The full copy of every object is taken at the plugin's next start. Unticking it stops at once, and the event log says `recording switched off: nothing more is written`.
+Ticking **Record** and clicking **Save** starts recording at once, with a full copy of every object first. Unticking it stops at once, and the event log says `recording switched off: nothing more is written`.
+
+If a record cannot be written, because the disk is full for instance, the event log says so in a warning and says how many were lost, and **Show Plugin Info** says that nothing is being written. Recording carries on by itself once the disk can be written to again.
 
 ### The capture tools
 

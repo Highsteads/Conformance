@@ -75,6 +75,7 @@ def test_day_writer_is_private_and_rolls(tmp_path):
     w.write({"a": 1})
     day["v"] = "2026-10-05"
     w.write({"b": 2})
+    w.compress_finished()
     w.close()
     folder = tmp_path / "rec"
     assert stat.S_IMODE(os.stat(folder).st_mode) == 0o700

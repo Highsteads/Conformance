@@ -37,7 +37,7 @@ That probe needs a fixture finished by hand in Indigo. Choose **Create Edit Prob
 
 ## Test objects were left behind
 
-A run that stopped part way can leave objects named starting `zzConformanceProbe`. The next start of the plugin tidies what an edit-probe or automation-probe run left, and says so in a warning. To do it yourself, choose **Remove Edit Probe Leftovers**.
+A run that stopped part way can leave objects named starting `zzConformanceProbe`. The next start of the plugin tidies what it left, and says so in a warning. To do it yourself, choose **Remove Edit Probe Leftovers**, which covers **Run Probes** too. The fixtures, the objects built by hand for the automation probes and the dialog test device start with the same name, and are left alone.
 
 ## A C21 step refuses with a warning
 
@@ -46,6 +46,10 @@ Each C21 step can only be used at its point in the run, and the warning says why
 ## C21 says "no Z-Wave frames were received"
 
 Indigo did not hand the plugin any Z-Wave frames. That is the answer to one of C21's questions, not a fault. See [Probe C21](c21.md).
+
+## A warning says records are not being written
+
+The plugin could not write to its recordings folder, most likely because the disk is full or the folder's permissions have changed. The warning gives the reason and how many records were lost. They cannot be got back, but recording carries on by itself once the cause is put right, and the event log says so.
 
 ## The recording files are larger than you want
 

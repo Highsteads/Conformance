@@ -21,7 +21,6 @@
 # Date:        07-10-2026 17:10 BST; 07-10-2026 18:15 BST
 # Version:     1.1
 
-import ast
 import importlib.util
 import json
 import os
@@ -185,7 +184,7 @@ def test_every_collection_record_has_the_id_and_a_plain_dict(plugin, kind):
     json.dumps(list(plugin.journal))
 
 
-def test_startup_subscribes_to_every_collection_and_the_log_but_never_to_folders(plugin, monkeypatch):
+def test_startup_subscribes_to_every_collection_and_on_2025_2_never_to_folders(plugin, monkeypatch):
     calls = []
     for coll in plugin.module.COLLECTIONS:
         monkeypatch.setattr(getattr(plugin.fake_mod, coll).folders, "subscribeToChanges",
@@ -193,21 +192,15 @@ def test_startup_subscribes_to_every_collection_and_the_log_but_never_to_folders
     plugin.startup()
     assert calls == []
     assert not [r for r in plugin.journal if r["cb"] in ("subscribed_folders", "subscribe_failed")]
-    # and nothing in the source subscribes to folders: no document names that call's callbacks
-    with open(os.path.join(SP, "plugin.py"), encoding="utf-8") as fh:
-        tree = ast.parse(fh.read())
-    assert not [n for n in ast.walk(tree) if isinstance(n, ast.Attribute)
-                and n.attr == "subscribeToChanges" and isinstance(n.value, ast.Attribute)
-                and n.value.attr == "folders"]
 
 
 def test_unknown_names_raise_and_are_journalled_once_folder_like_ones_included(plugin):
-    for name in ("folderCreated", "deviceFolderUpdated", "folder_deleted", "somethingElse"):
+    for name in ("folderCreated", "deviceFolderUpdated", "folder_moved", "somethingElse"):
         for _ in range(2):
             with pytest.raises(AttributeError):
                 getattr(plugin, name)
     misses = [r["name"] for r in plugin.journal if r["cb"] == "attr_miss"]
-    assert misses == ["folderCreated", "deviceFolderUpdated", "folder_deleted", "somethingElse"]
+    assert misses == ["folderCreated", "deviceFolderUpdated", "folder_moved", "somethingElse"]
     assert not hasattr(plugin, "__not_there__")
     assert not hasattr(plugin.module, "is_folder_callback_name")
 

@@ -36,10 +36,10 @@
     </Field>
     <Field id="maskRecords" type="checkbox" defaultValue="true">
         <Label>Mask credentials:</Label>
-        <Description>Mask likely passwords, codes and lock lines</Description>
+        <Description>Mask likely passwords, codes, personal details and lock lines</Description>
     </Field>
     <Field id="maskHelp" type="label" fontSize="small" fontColor="darkgray">
-        <Label>Ticked to start with. While it is, settings, states and variables whose names look like a password, key, token, PIN or code, event log lines whose source has the word Lock in it, and runs of bytes in Z-Wave's lines that could hold a door code, are masked before a recording is written.</Label>
+        <Label>Ticked to start with. While it is, settings, states and variables whose names look like a password, key, token, PIN or code, or like a latitude or longitude, a street address, an email address or a phone number, event log lines whose source has the word Lock in it, and runs of bytes in Z-Wave's lines that could hold a door code, are masked before a recording is written.</Label>
     </Field>
     <Field id="retentionDays" type="textfield" defaultValue="30">
         <Label>Keep recordings for (days):</Label>

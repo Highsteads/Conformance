@@ -56,6 +56,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import time
 import traceback
@@ -355,6 +356,13 @@ def event_data_control(rec):
             f"{str(lines[0].get('message'))[len(SCRIPT_MARK):][:120]})")
 
 
+def no_answer(probe):
+    """True for a command that was never sent or got no reply. The capture process marks it
+    "ran" all the same. An error Indigo sent back is a reply, and often the one looked for."""
+    reply = probe.get("reply")
+    return bool(probe.get("send_failed") or (isinstance(reply, dict) and reply.get("error")))
+
+
 def problems(summary):
     """What in a summary deserves a WARNING rather than an INFO line."""
     out = []
@@ -364,6 +372,8 @@ def problems(summary):
         out.append(f"event_data control: {summary['event_data_control']}")
     if summary.get("failed"):
         out.append(f"failed: {', '.join(summary['failed'])}")
+    if summary.get("iom_raised"):
+        out.append(f"raised an error: {', '.join(summary['iom_raised'])}")
     if summary.get("feeds_down"):
         out.append(f"feeds not connected: {', '.join(summary['feeds_down'])} (no log lines or "
                    "feed messages for the probes that needed them)")
@@ -475,6 +485,27 @@ def read_json(path):
             return json.load(fh)
     except Exception as exc:
         return {"error": f"{path} could not be read: {type(exc).__name__}: {exc}"}
+
+
+def read_part(path):
+    """The capture process's results, with a lock plugin's words and the runs of bytes in a
+    Z-Wave line masked, as log_line() masks the same lines when the plugin is handed them: that
+    process reads the event log for itself, and keeps every line of the house it sees."""
+    return rc.mask_log_lines(read_json(path))
+
+
+WORKING_FILE = re.compile(r"^automation-probes-[\d_-]+\.(spec|part-run|part-restart)\.json$")
+
+
+def remove_working_files(rec_dir):
+    """Delete the files a run works with and removes at its end, when no run is waiting to be
+    finished: a run that died left them. Returns the names."""
+    try:
+        gone = [name for name in os.listdir(rec_dir) if WORKING_FILE.match(name)]
+    except OSError:
+        return []
+    remove_quietly(*(os.path.join(rec_dir, name) for name in gone))
+    return gone
 
 
 def remove_quietly(*paths):
@@ -938,7 +969,7 @@ class AutomationRun:
             self.results["capture_process"] = self.run_capture(self.spec_path, self.part_path)
         except Exception as exc:
             self.results["capture_process"] = {"failed": f"{type(exc).__name__}: {exc}"}
-        part = read_json(self.part_path) if os.path.exists(self.part_path) else \
+        part = read_part(self.part_path) if os.path.exists(self.part_path) else \
             {"error": "the capture process wrote no results"}
         if part.get("error"):
             self.results["run_failed"] = f"capture: {part['error']}"
@@ -984,7 +1015,7 @@ class AutomationRun:
             _sleep(ORPHAN_GRACE)
         remove_quietly(pending_path(self.rec_dir))
         rec = self.results["restart"]
-        rec["capture"] = read_json(self.restart_part) if arrived else {"error": "no result from the restart process"}
+        rec["capture"] = read_part(self.restart_part) if arrived else {"error": "no result from the restart process"}
         rec["status"] = ("the plugin was not restarted: this process was still running "
                          f"{ORPHAN_GRACE} s after the restart process finished" if arrived else
                          "no result from the restart process, and the plugin was not restarted")
@@ -1007,7 +1038,7 @@ class AutomationRun:
             _sleep(0.5)
         _sleep(RESUME_SETTLE)
         arrived = wait_for_file(self.restart_part, PART_WAIT)
-        rec["capture"] = read_json(self.restart_part) if arrived else {"error": "no result from the restart process"}
+        rec["capture"] = read_part(self.restart_part) if arrived else {"error": "no result from the restart process"}
         self.plugin.writer.flush()
         if rc.writes_to_disk(self.plugin.writer):
             records = rc.read_day_records(self.rec_dir, t_restart - 1, time.time() + 1)
@@ -1062,15 +1093,22 @@ class AutomationRun:
 
     def summary(self):
         probes = self.results.get("probes") or {}
+        unanswered = {k for k, p in probes.items() if no_answer(p)}
         out = {"results": self.results_path,
-               "ran": len([p for p in probes.values() if p.get("status") == "ran"]),
-               "failed": sorted(k for k, p in probes.items() if p.get("status") not in ("ran", None)),
+               "ran": len([k for k, p in probes.items()
+                           if p.get("status") == "ran" and k not in unanswered]),
+               "failed": sorted(k for k, p in probes.items()
+                                if p.get("status") not in ("ran", None) or k in unanswered),
                "needs_client": sorted(self.results.get("needs_client") or {}),
                "skipped": len((self.results.get("capture") or {}).get("skipped") or {}),
                "iom": sorted(self.results.get("iom") or {}),
                "cleanup": [n for n in self.results.get("cleanup", [])
                            if not n.startswith(("deleted", "disabled"))],
                "left": self.results.get("left_after_cleanup", [])}
+        raised = sorted(k for k, x in (self.results.get("iom") or {}).items()
+                        if isinstance(x, dict) and x.get("raised"))
+        if raised:
+            out["iom_raised"] = raised
         feeds = (self.results.get("capture") or {}).get("feeds") or {}
         down = sorted(name for name, st in feeds.items()
                       if isinstance(st, dict) and not st.get("connected"))
@@ -1136,6 +1174,10 @@ def resume_pending(plugin, rec_dir, pending):
     with open(state["results_path"], encoding="utf-8") as fh:
         results = json.load(fh)
     r = AutomationRun.restore(plugin, rec_dir, state, results)
+    # What the results say if this process stops too, in the minutes this can take.
+    r.results.setdefault("restart", {})["status"] = ("the plugin stopped before the run could be "
+                                                     "finished")
+    r.write_results()
     r.take_restart_record(pending)
     r.finish()
     return r.summary()

@@ -8,8 +8,9 @@
 #              own thread inside the Conformance plugin. Everything it makes is named
 #              zzConformanceProbe... and is deleted in a finally block.
 # Author:      CliveS & Claude Opus 5.5
-# Date:        05-10-2026 14:40 BST
-# Version:     0.1.0
+# Date:        05-10-2026 14:40 BST; 29-12-2026 only what these probes make is deleted, by exact
+#              name, and what a run that died left is tidied first
+# Version:     0.2.0
 
 import datetime
 import json
@@ -441,34 +442,80 @@ PROBES = (p_create, p_create_unconfigured, p_state_writes, p_error_state, p_devi
           p_actions, p_device_triggers, p_props, p_enable_disable, p_delete, p_threads)
 
 
-def cleanup(r):
-    notes = []
-    for tid in r.triggers:
-        try:
-            indigo.trigger.delete(tid)
-        except Exception as exc:
-            notes.append(f"trigger {tid}: {exc}")
-    for dev in list(indigo.devices.iter("self")):
-        if dev.name.startswith(PREFIX) or dev.folderId == r.dev_folder:
+# Everything these probes make, by exact name. Nothing else is ever deleted: the edit probes'
+# fixtures, the automation probes' hand-built objects and the dialog test device start with the
+# same prefix, and a person may have made or changed them. A test holds these to the source.
+TRIGGER_LABELS = ("int_changes", "int_gt_3", "str_eq_go", "booltf_true", "enum_eq_beta",
+                  "relay_on_true", "relay_on_changes")
+TRIGGER_NAMES  = tuple(f"{PREFIX}_{label}" for label in TRIGGER_LABELS)
+DEVICE_NAMES   = tuple(f"{PREFIX}_{name}" for name in (*PROPS, "unconfigured",
+                                                       "probeRelay_renamed"))
+DEVICE_FOLDER  = f"{PREFIX}_devices"
+TRIGGER_FOLDER = f"{PREFIX}_triggers"
+HTTP_NAME      = f"{PREFIX}_http"       # the HTTP probes' variable and its folder (plugin.py)
+
+
+def _own_folder(coll, name):
+    """The id of these probes' folder in coll, made when it is not there: one that a run which
+    died left, or that somebody has put something in, is used again."""
+    for folder in list(coll.folders):
+        if folder.name == name:
+            return folder.id
+    return coll.folder.create(name).id
+
+
+def tidy(dry_run=False, devs=()):
+    """Delete what these probes and the HTTP probes make, by exact name: triggers first, then
+    devices and the variable, then their folders when empty. devs: ids of devices this run
+    made, deleted whether or not their names find them. Touches nothing else. Returns what it did, or with dry_run what it
+    would do (an empty list: nothing to do); an entry that does not start "deleted" is
+    something it could not do."""
+    done = []
+    for label, coll, cmd, names, only_this in (
+            ("trigger", indigo.triggers, indigo.trigger, TRIGGER_NAMES, {}),
+            # Indigo deletes every device grouped with this one too unless told not to.
+            ("device", indigo.devices, indigo.device, DEVICE_NAMES,
+             {"autoDeleteSiblingDevices": False}),
+            ("variable", indigo.variables, indigo.variable, (HTTP_NAME,), {})):
+        for name in (*names, *(devs if label == "device" else ())):
+            # By name: a device not yet configured is not in the list when it is gone through.
             try:
-                indigo.device.delete(dev.id)
-            except Exception as exc:
-                notes.append(f"device {dev.id}: {exc}")
-    for did in list(r.devs.values()):   # unconfigured ones are not iterated
-        if did in indigo.devices:
+                oid = coll[name].id
+            except Exception:
+                continue
+            if dry_run:
+                done.append(f"{label} {name}")
+                continue
             try:
-                indigo.device.delete(did)
+                cmd.delete(oid, **only_this)
+                done.append(f"deleted {label} {name}")
             except Exception as exc:
-                notes.append(f"device {did}: {exc}")
-    for coll in (indigo.devices, indigo.triggers):
-        for f in list(coll.folders):
-            if f.name.startswith(PREFIX):
+                done.append(f"{label} {name}: {type(exc).__name__}: {exc}")
+    for label, coll, name, own in (
+            ("trigger", indigo.triggers, TRIGGER_FOLDER, TRIGGER_NAMES),
+            ("device", indigo.devices, DEVICE_FOLDER, DEVICE_NAMES),
+            ("variable", indigo.variables, HTTP_NAME, (HTTP_NAME,))):
+        for folder in list(coll.folders):
+            if folder.name != name:
+                continue
+            members = [o.name for o in list(coll) if o.folderId == folder.id]
+            if dry_run:
+                if all(member in own for member in members):
+                    done.append(f"{label} folder {name}")
+            elif members:
+                done.append(f"{label} folder {name} still holds {len(members)}: left alone")
+            else:
                 try:
-                    coll.folder.delete(f.id)
+                    coll.folder.delete(folder.id)
+                    done.append(f"deleted {label} folder {name}")
                 except Exception as exc:
-                    notes.append(f"folder {f.id}: {exc}")
+                    done.append(f"{label} folder {name}: {type(exc).__name__}: {exc}")
+    return done
+
+
+def cleanup(r):
     r.plugin.action_mode = "obey"
-    return notes
+    return [note for note in tidy(devs=tuple(r.devs.values())) if not note.startswith("deleted")]
 
 
 def run(plugin, out_path):
@@ -477,8 +524,9 @@ def run(plugin, out_path):
                "run_at": datetime.datetime.now().isoformat(timespec="seconds"),
                "probe_thread": threading.current_thread().name, "probes": {}}
     try:
-        r.dev_folder  = indigo.devices.folder.create(f"{PREFIX}_devices").id
-        r.trig_folder = indigo.triggers.folder.create(f"{PREFIX}_triggers").id
+        tidy()              # what a run that died left, whose names this one needs
+        r.dev_folder  = _own_folder(indigo.devices, DEVICE_FOLDER)
+        r.trig_folder = _own_folder(indigo.triggers, TRIGGER_FOLDER)
         for probe in PROBES:
             try:
                 results["probes"][probe.__name__] = probe(r)

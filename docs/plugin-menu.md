@@ -41,7 +41,7 @@ When fixtures exist, the run keeps the objects whose steps or conditions pointed
 
 ## Remove Edit Probe Leftovers
 
-Deletes what an edit-probe run that stopped part way left behind. The next run does this first anyway.
+Deletes what a **Run Probes**, an HTTP-probe or an edit-probe run that stopped part way left behind. The next start of the plugin does this by itself anyway.
 
 ## Remove Edit Probe Leftovers and Fixtures
 

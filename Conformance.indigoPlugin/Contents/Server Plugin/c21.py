@@ -518,7 +518,11 @@ def meter_report(payload):
 
 def kwh_report(payload):
     """meter_report() only when it is the kWh total taken in (not given, or import), else
-    None: a W reading is no total, and an exported total of 0 says nothing of the other."""
+    None: a W reading is no total, and an exported total of 0 says nothing of the other. Nor is
+    one from an outlet of its own (Multi Channel, 60 0D, from an endpoint other than 0): the
+    device chosen is the whole node."""
+    if len(payload) > 2 and payload[0] == 0x60 and payload[1] == 0x0D and payload[2] & 0x7F:
+        return None
     got = meter_report(payload)
     if got is None or got["scale"] != METER_KWH or got["rate"] not in IMPORT_RATES:
         return None
@@ -622,6 +626,21 @@ class Runner:
         if self.run is not None:
             rc.write_private_json(self._open_path(), self.run)
 
+    def _remove_state(self, run):
+        """Remove the open run's file when it is run's: another run may have opened since."""
+        try:
+            with open(self._open_path(), encoding="utf-8") as fh:
+                if json.load(fh).get("stamp") != run["stamp"]:
+                    return
+        except FileNotFoundError:
+            return
+        except Exception:
+            pass                    # it cannot be read, so it is no use to any run
+        try:
+            os.remove(self._open_path())
+        except OSError:
+            pass
+
     def _journal_path(self, run=None):
         run = run or self.run
         return os.path.join(self.rec_dir, f"c21-{run['stamp']}-journal.jsonl")
@@ -633,7 +652,7 @@ class Runner:
     def _open_journal(self):
         os.makedirs(self.rec_dir, mode=0o700, exist_ok=True)
         fd = os.open(self._journal_path(), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-        self._fh = os.fdopen(fd, "a", encoding="utf-8")
+        self._fh = os.fdopen(fd, "a", encoding="utf-8", errors="backslashreplace")
 
     def _close_journal(self):
         if self._fh is not None:
@@ -733,7 +752,23 @@ class Runner:
                 return f'"{name}" is not a dimmer or relay'
         elif getattr(dev, "energyAccumTotal", None) is None:
             return f'"{name}" has no energy meter'
+        else:
+            try:
+                shared = self._shares_node(dev)
+            except Exception as exc:
+                return (f'what else is on the Z-Wave node of "{name}" (a lock or another outlet, '
+                        f"say) could not be looked up: {type(exc).__name__}: {exc}")
+            if shared:
+                return (f'"{name}" shares its Z-Wave node with other devices, and a meter reset '
+                        "might clear their totals too")
         return None
+
+    def _shares_node(self, dev):
+        """True when another Indigo device is on dev's node (one outlet of several, say)."""
+        node = _node_of(dev)
+        return any(other.id != dev.id and _node_of(other) == node
+                   for other in indigo.devices.iter("indigo.zwave")
+                   if getattr(other, "protocol", None) == indigo.kProtocol.ZWave)
 
     def check_choice(self, sender, plug):
         """(devices, errors) for the dialog's two values: devices as the run keeps them
@@ -1043,8 +1078,15 @@ class Runner:
                             "ended": [], "lock_nodes": lock_nodes, "lock_names": lock_names,
                             "restart_coming": False, "restarts": 0,
                             "plugin_version": str(getattr(self.plugin, "pluginVersion", ""))}
-                self._open_journal()
-                self._save_state()
+                try:
+                    self._open_journal()
+                    self._save_state()
+                except Exception:
+                    # Left open it would have no sampler to close it, and refuse the next C21 1.
+                    self._close_journal()
+                    self._remove_state(self.run)
+                    self.run = None
+                    raise
             self._j("opened", devices=devices, deadline=_now_iso(self.run["deadline"]),
                     indigo_version=self._indigo_version())
             self._subscribe()
@@ -1670,10 +1712,8 @@ class Runner:
             report = build_report(run, records, dropped, path, self._journal_path(run),
                                   lines_dropped)
             rc.write_private_json(path, report)
-            try:
-                os.remove(self._open_path())
-            except OSError:
-                pass
+            with self._lock:
+                self._remove_state(run)
             self._log("info", f"C21 report written to {path}")
             self._log("info", report["summary"])
             return {"report": path, "summary": report["summary"]}

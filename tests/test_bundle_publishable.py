@@ -4,7 +4,7 @@
 # Description: Nothing in the plugin bundle is tied to one Mac or one person: no home-folder
 #              path, no fixed interpreter path, no network address, hardware address or
 #              e-mail address. The data folder versions before 0.2.0 wrote to is named once,
-#              in locations.py, where the plugin looks for it. The version is 0.2.0 in
+#              in locations.py, where the plugin looks for it. The version is 0.2.1 in
 #              Info.plist (PluginVersion only; CFBundleVersion is the bundle layout and stays
 #              1.0.0) and in plugin.py's header and constant, and Info.plist points at this
 #              repo.
@@ -29,7 +29,7 @@ if SP not in sys.path:
 
 import locations  # noqa: E402
 
-VERSION = "0.2.0"
+VERSION = "0.2.1"
 
 # (pattern, why). Matched against every file of the bundle, case as written unless (?i).
 FORBIDDEN = [

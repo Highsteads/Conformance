@@ -348,6 +348,11 @@ class ObjList:
         return iter(self)
 
     def __getitem__(self, oid):
+        if isinstance(oid, str):        # Indigo looks a name up too
+            for obj in self._s.objs[self._k].values():
+                if obj.name == oid:
+                    return copy.copy(obj)
+            raise KeyError(f"key name {oid} not found in database")
         return self._s.get(self._k, oid)
 
     def __contains__(self, oid):
@@ -451,6 +456,9 @@ class DeviceCmds(_Cmds):
                deviceTypeId="", pluginId="", props=None, configured=True):
         return self._s.add("devices", name, folder, deviceTypeId=deviceTypeId,
                            pluginProps=dict(props or {}), configured=configured)
+
+    def delete(self, elem, autoDeleteSiblingDevices=True):
+        self._s.delete("devices", elem)
 
     def enable(self, elem, value, delay=0, duration=0):
         self._s.change("devices", elem, op="enable", enabled=bool(value))

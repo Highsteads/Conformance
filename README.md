@@ -2,7 +2,7 @@
 
 **A developer's tool that records exactly how Indigo behaves towards a plugin, and runs probes that make it show you.**
 
-**Version:** 0.2.0 | **Author:** CliveS & Claude | **Tested on:** Indigo 2025.2
+**Version:** 0.2.1 | **Author:** CliveS & Claude | **Tested on:** Indigo 2025.2 and 2026.1
 
 **[Read the full guide](https://highsteads.github.io/Conformance/)** — what each probe does, every setting, what it writes to disk, and what to do when something goes wrong.
 
@@ -24,7 +24,7 @@ This is not a plugin for running a house. I wrote it to find out, by measuring r
 ## What it does
 
 - **Journals every callback** Indigo makes to the plugin, with the values it was given, in the order they arrived.
-- **Records the house** to disk, one file a day, when **Record** is ticked — a full copy of every object at start, then every change and every event log line. Settings, states and variables whose names look like a password, key, token, PIN or code, every event log line whose source has the word Lock in it, and the runs of bytes in Z-Wave's lines that could hold a door code, are masked before a recording is written, unless you untick **Mask credentials**.
+- **Records the house** to disk, one file a day, when **Record** is ticked — a full copy of every object at start and when you tick it, then every change and every event log line, and on Indigo 2026.1 every change to a folder or a tag. Settings, states and variables whose names look like a password, key, token, PIN or code, or like a latitude or longitude, a street address, an email address or a phone number, every event log line whose source has the word Lock in it, and the runs of bytes in Z-Wave's lines that could hold a door code, are masked before a recording is written, unless you untick **Mask credentials**.
 - **Runs probes** from the Plugins menu that make test objects, change them and delete them, and write down what Indigo returned, raised, logged and called back.
 - **Tests dialog behaviour** with fields in its own Configure dialog and a test device, recording what each dialog hands back.
 - **Writes one marker line** to the event log on request, for a log watcher to explain Z-Wave's complaints by while the Z-Wave stick is being worked on outside Indigo.
@@ -51,7 +51,7 @@ This is not a plugin for running a house. I wrote it to find out, by measuring r
 | **Remove Dialog Test Device** | Deletes the dialog test devices. |
 | **Run Edit Probes** | Creates, edits, moves and deletes test objects and folders through Indigo's scripting interface, and records what each edit caused. It restarts the plugin at the end. |
 | **Create Edit Probe Fixtures** | Makes the test objects six of the edit probes need, and logs the steps and conditions you have to add to them by hand. |
-| **Remove Edit Probe Leftovers** | Deletes what an edit-probe run that stopped part way left behind. |
+| **Remove Edit Probe Leftovers** | Deletes what a **Run Probes** or edit-probe run that stopped part way left behind. |
 | **Remove Edit Probe Leftovers and Fixtures** | The same, and deletes the fixtures too. |
 | **Run Automation Probes** | Sends Indigo's automation commands to test action groups, triggers and schedules over its web interfaces, and records each reply. Needs the capture tools and some objects built by hand. |
 | **Mark Z-Wave Stick Session** | Writes `zwave stick session started` to the event log, and nothing else. |
@@ -75,6 +75,8 @@ The recordings, the edit-probe and automation results and the C21 reports are re
 To stop recording, untick **Record** and click **Save**. Nothing more is written from then on. Recording files older than the number of days you set are deleted at start, when you click Save, and every hour. To remove everything, delete the folder, and any results in the capture tools folder's `data/golden`.
 
 ## What's new
+
+**v0.2.1** — Tested on Indigo 2026.1, and a round of faults mended. A record that cannot be written is now said in a warning instead of being lost quietly, **Run Probes** deletes only what it made itself, latitudes and longitudes, street addresses, email addresses and phone numbers are masked along with the passwords, and the automation results no longer keep a lock plugin's words.
 
 **v0.2.0** — First public release.
 

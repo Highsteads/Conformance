@@ -87,7 +87,7 @@ def test_every_xml_file_is_well_formed():
 def test_info_plist_is_0_2_0_and_the_bundle_layout_version_is_untouched():
     with open(os.path.join(BUNDLE, "Info.plist"), "rb") as fh:
         info = plistlib.load(fh)
-    assert info["PluginVersion"] == "0.2.0"
+    assert info["PluginVersion"] == "0.2.1"
     assert info["CFBundleVersion"] == "1.0.0"
 
 
